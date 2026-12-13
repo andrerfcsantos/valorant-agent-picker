@@ -8,11 +8,44 @@ import {
 } from "vite-plus/test";
 
 // A stand-in SDK, so what reaches PostHog, and when, can be checked.
-const sdk = vi.hoisted(() => ({
-  init: vi.fn(),
-  register: vi.fn(),
-  capture: vi.fn(),
-}));
+type Config = { before_send?: (event: unknown) => unknown };
+const sdk = vi.hoisted(() => {
+  const state = {
+    config: null as Config | null,
+    /** Hold the SDK's own first view back, as PostHog does in a hidden tab. */
+    holdView: false,
+    /** What reached PostHog, in order, the SDK's own views included. */
+    log: [] as string[],
+  };
+  const sendOwnView = (config: Config | null = state.config) => {
+    // A view due from an SDK started by an earlier test is not this one's.
+    if (!config || config !== state.config) return;
+    state.log.push("SDK $pageview");
+    config.before_send?.({ event: "$pageview", properties: {} });
+  };
+  return {
+    state,
+    sendOwnView,
+    init: vi.fn((_token: string, config: Config) => {
+      state.config = config;
+      if (!state.holdView) setTimeout(() => sendOwnView(config), 1);
+    }),
+    register: vi.fn((properties: Record<string, unknown>) => {
+      state.log.push(`register ${String(properties.design)}`);
+    }),
+    // Through before_send, as PostHog sends it.
+    capture: vi.fn(
+      (
+        event: string,
+        properties: Record<string, unknown>,
+        _options?: { timestamp?: Date },
+      ) => {
+        state.log.push(`${event} ${String(properties.$pathname)}`);
+        state.config?.before_send?.({ event, properties });
+      },
+    ),
+  };
+});
 vi.mock("posthog-js/dist/module.slim", () => ({ default: sdk }));
 vi.mock("posthog-js/dist/extension-bundles", () => ({
   AnalyticsExtensions: {},
@@ -77,6 +110,9 @@ const captured = () =>
 
 beforeEach(() => {
   session.clear();
+  sdk.state.config = null;
+  sdk.state.holdView = false;
+  sdk.state.log = [];
   sdk.init.mockClear();
   sdk.register.mockClear();
   sdk.capture.mockClear();
@@ -133,7 +169,7 @@ describe("a page left before the SDK started", () => {
     // Under the design each happened in, at the time it happened.
     expect(view[1]).toMatchObject({ design: "refresh" });
     expect(event[1]).toMatchObject({ design: "classic", squad_size: 3 });
-    expect(event[2].timestamp.getTime()).toBeLessThanOrEqual(happenedAt);
+    expect(event[2]?.timestamp?.getTime()).toBeLessThanOrEqual(happenedAt);
     expect(session.size).toBe(0);
   });
 
@@ -253,4 +289,104 @@ describe("over several pages", () => {
     ]);
     expect(session.size).toBe(0);
   });
+});
+
+describe("route changes before the SDK starts", () => {
+  test("each route is counted once, the last one by the SDK", async () => {
+    const page = await openPage("/");
+    const { go, started } = startHeld(page);
+    page.notePageview(); // The first render: still the landing page.
+    goTo("/squad");
+    page.notePageview();
+    page.track("squad_size_changed", { squad_size: 2 });
+    goTo("/about");
+    page.notePageview();
+    go();
+    await started;
+    expect(sdk.state.log).toEqual([
+      "register refresh",
+      "$pageview /",
+      "$pageview /squad",
+      "squad_size_changed /squad",
+      "SDK $pageview",
+    ]);
+  });
+
+  test("coming back to the landing page counts it again", async () => {
+    const page = await openPage("/");
+    const { go, started } = startHeld(page);
+    goTo("/squad");
+    page.notePageview();
+    goTo("/");
+    page.notePageview();
+    page.track("squad_size_changed", { squad_size: 2 });
+    go();
+    await started;
+    expect(sdk.state.log).toEqual([
+      "register refresh",
+      "$pageview /",
+      "$pageview /squad",
+      "SDK $pageview",
+      "squad_size_changed /",
+    ]);
+  });
+});
+
+describe("the SDK's own first view", () => {
+  test("comes before what happened on the page", async () => {
+    const page = await openPage("/");
+    const { go, started } = startHeld(page);
+    page.track("squad_size_changed", { squad_size: 2 });
+    go();
+    await started;
+    expect(sdk.state.log).toEqual([
+      "register refresh",
+      "SDK $pageview",
+      "squad_size_changed /",
+    ]);
+  });
+
+  test("held back in a hidden tab, the page's events go to the SDK as it closes", async () => {
+    sdk.state.holdView = true;
+    const page = await openPage("/");
+    const { go } = startHeld(page);
+    page.track("squad_size_changed", { squad_size: 2 });
+    go();
+    await vi.waitFor(() => expect(sdk.init).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(sdk.state.log).toEqual(["register refresh"]);
+    fire("pagehide");
+    expect(captured()).toEqual([{ event: "squad_size_changed", path: "/" }]);
+    expect(session.size).toBe(0);
+  });
+
+  test("is counted under the design the visitor landed in", async () => {
+    const page = await openPage("/");
+    const { go, started } = startHeld(page);
+    page.registerDesign("classic", "chosen");
+    go();
+    await started;
+    expect(sdk.state.log).toEqual([
+      "register refresh",
+      "SDK $pageview",
+      "register classic",
+    ]);
+  });
+});
+
+test("a held view keeps the title it was seen under", async () => {
+  const page = await openPage("/");
+  vi.stubGlobal("document", {
+    title: "Agent Picker",
+    visibilityState: "visible",
+  });
+  const { go, started } = startHeld(page);
+  vi.stubGlobal("document", { title: "About", visibilityState: "visible" });
+  goTo("/about");
+  go();
+  await started;
+  const [view] = sdk.capture.mock.calls;
+  expect(view[0]).toBe("$pageview");
+  expect(view[1]).toMatchObject({ $pathname: "/", title: "Agent Picker" });
+  expect(view[1]).not.toHaveProperty("__queued_title");
 });

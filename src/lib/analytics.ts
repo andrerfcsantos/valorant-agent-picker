@@ -333,8 +333,8 @@ type PendingCapture = {
   event: string;
   properties: Properties;
   timestamp: Date;
-  /** Set on a page's own landing view: the id of the page that made it. */
-  landingOf?: string;
+  /** Set on a page load's own views: the id of the load that made it. */
+  ownView?: string;
 };
 
 /** Something said to PostHog before it had started, kept to be said later. */
@@ -369,8 +369,53 @@ const HANDOFF_KEY = "analyticsHandoff";
 
 /** The design every event is stamped with, as of {@link initAnalytics}. */
 let designAtStart: Properties = {};
-/** This page load, to tell its own landing view from one handed to it. */
+/** This page load, to tell its own views from ones handed to it. */
 let pageId = "";
+/** The path of the last view held for the SDK, so each is held once. */
+let lastViewPath: unknown;
+/** True once the SDK has started: from then on it counts route changes. */
+let sdkStarted = false;
+/** While this page's events wait for the SDK's first view: sends them now. */
+let finishWaiting: (() => void) | null = null;
+/**
+ * The title a held view was seen under. PostHog stamps a pageview with the
+ * document's title as it sends it, which by then may be another page's.
+ */
+const QUEUED_TITLE = "__queued_title";
+
+/** A view of the page the visitor is on now, held for the SDK. */
+function heldView(): PendingCapture {
+  return {
+    kind: "capture",
+    event: "$pageview",
+    properties: {
+      ...pageContext(),
+      ...(typeof document === "undefined"
+        ? {}
+        : { [QUEUED_TITLE]: document.title }),
+    },
+    timestamp: new Date(),
+    ownView: pageId,
+  };
+}
+
+/**
+ * Holds a view of a route the visitor moved to before the SDK started, which
+ * would otherwise not be counted: the SDK only watches route changes once it
+ * is running. Called on each route change; a repeat is ignored. Returns a
+ * way to give the view the new page's title, which the router may set a
+ * little after the change, or null when nothing was held.
+ */
+export function notePageview(): ((title: string) => void) | null {
+  if (!starting || sdkStarted || pending.length >= MAX_PENDING) return null;
+  const view = heldView();
+  if (view.properties.$pathname === lastViewPath) return null;
+  lastViewPath = view.properties.$pathname;
+  pending.push(view);
+  return (title) => {
+    view.properties[QUEUED_TITLE] = title;
+  };
+}
 
 /**
  * The held events as they would have been sent: each stamped with the
@@ -389,6 +434,12 @@ function captureHandoff(): PendingCapture[] {
 
 /** Leaves the held events for the next page of the visit, in this tab. */
 function handOff(): void {
+  // Started and only waiting on its first view: the SDK can take the events
+  // now, and sends what it holds as the page goes.
+  if (finishWaiting) {
+    finishWaiting();
+    return;
+  }
   if (client || !starting) return;
   const calls = captureHandoff();
   pending = [];
@@ -423,7 +474,7 @@ function readHandoff(): PendingCapture[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.flatMap((call: unknown): PendingCapture[] => {
       if (typeof call !== "object" || call === null) return [];
-      const { event, properties, timestamp, landingOf } = call as Record<
+      const { event, properties, timestamp, ownView } = call as Record<
         string,
         unknown
       >;
@@ -436,7 +487,7 @@ function readHandoff(): PendingCapture[] {
           event,
           properties: properties as Properties,
           timestamp: at,
-          ...(typeof landingOf === "string" ? { landingOf } : {}),
+          ...(typeof ownView === "string" ? { ownView } : {}),
         },
       ];
     });
@@ -515,46 +566,55 @@ export function initAnalytics(
   pageId = Math.random().toString(36).slice(2);
   // What earlier pages of the visit could not send goes first, then this
   // page's view, then what happens on it.
-  pending = [
-    ...takeHandoff(),
-    {
-      kind: "capture",
-      event: "$pageview",
-      properties: { ...designAtStart, ...pageContext() },
-      timestamp: new Date(),
-      landingOf: pageId,
-    },
-  ];
+  const landing = { ...heldView() };
+  landing.properties = { ...designAtStart, ...landing.properties };
+  lastViewPath = landing.properties.$pathname;
+  pending = [...takeHandoff(), landing];
   watchForHandoff();
   return new Promise<void>((resolve) => defer(resolve))
     .then(() => import("@/lib/posthogSdk"))
-    .then(async (sdk) => {
+    .then((sdk) => {
       const { posthog } = sdk;
       startPostHog(sdk, projectToken, host);
-      // Registered before the SDK sends its first pageview, so every event of
-      // the visit says which design it happened under. Registrations made
-      // while it loaded follow, in order, with the events between them.
-      posthog.register(designProperties(readDesignChoice()));
-      // The SDK counts the page it starts on, a moment after starting. If the
-      // visitor is still where they landed, this page's view is left to it,
-      // and what happened here waits until it has gone out, to follow it as
-      // it did on the page. If they have moved on, the view is sent here, in
-      // its place, so the page they landed on is still counted.
-      const own = pending.findIndex(
-        (call) => call.kind === "capture" && call.landingOf === pageId,
+      sdkStarted = true;
+      // Registered before the SDK sends its first pageview, as the design the
+      // visitor landed in. Registrations made while it loaded follow, in
+      // order, with the events between them.
+      posthog.register(designAtStart);
+      // The SDK counts the page it starts on, once the page is visible. If the
+      // visitor is still on the last route a view was held for, that view is
+      // left to it, and what happened since waits for it to go out, to follow
+      // it as on the page. Otherwise everything goes out now, in order.
+      const own = pending.findLastIndex(
+        (call) => call.kind === "capture" && call.ownView === pageId,
       );
       const stayed =
         own !== -1 &&
         (pending[own] as PendingCapture).properties.$pathname ===
           pageContext().$pathname;
-      const earlier = stayed ? pending.slice(0, own) : pending;
+      const before = stayed ? pending.slice(0, own) : pending;
       pending = stayed ? pending.slice(own + 1) : [];
-      earlier.forEach((call) => send(posthog, call));
-      if (stayed) await afterInitialPageview();
-      client = posthog;
-      const held = pending;
-      pending = [];
-      held.forEach((call) => send(posthog, call));
+      before.forEach((call) => send(posthog, call));
+      if (!stayed) {
+        client = posthog;
+        return;
+      }
+      return new Promise<void>((resolve) => {
+        finishWaiting = () => {
+          finishWaiting = null;
+          onSdkPageview = null;
+          client = posthog;
+          const held = pending;
+          pending = [];
+          held.forEach((call) => send(posthog, call));
+          resolve();
+        };
+        // After the capture that reported it has finished, so these follow it.
+        onSdkPageview = () => queueMicrotask(() => finishWaiting?.());
+        // Should it never come (a visitor PostHog takes for a bot gets none),
+        // a second after the page is visible is long enough to wait.
+        whenVisible(() => setTimeout(() => finishWaiting?.(), 1000));
+      });
     })
     .catch(() => {
       // Blocked or offline: the visit goes uncounted, as without the SDK.
@@ -565,10 +625,34 @@ export function initAnalytics(
     });
 }
 
-/** Resolves once PostHog has sent the pageview it sends on starting. */
-function afterInitialPageview(): Promise<void> {
-  // It does so on a 1 ms timer set while starting; this one fires after it.
-  return new Promise((resolve) => setTimeout(resolve, 5));
+/** Runs `task` once the page is visible, which is when PostHog counts it. */
+function whenVisible(task: () => void): void {
+  if (
+    typeof document === "undefined" ||
+    document.visibilityState === "visible"
+  ) {
+    task();
+    return;
+  }
+  const check = () => {
+    if (document.visibilityState !== "visible") return;
+    document.removeEventListener("visibilitychange", check);
+    task();
+  };
+  document.addEventListener("visibilitychange", check);
+}
+
+/** Told when PostHog sends a pageview of its own (not a held one). */
+let onSdkPageview: (() => void) | null = null;
+
+/** Puts back the title a held view was seen under; spots the SDK's own. */
+function settleView(properties: Properties | undefined, event: string): void {
+  if (properties && QUEUED_TITLE in properties) {
+    properties.title = properties[QUEUED_TITLE];
+    delete properties[QUEUED_TITLE];
+  } else if (event === "$pageview") {
+    onSdkPageview?.();
+  }
 }
 
 function startPostHog(
@@ -616,6 +700,7 @@ function startPostHog(
     before_send: (event) => {
       if (!event) return null;
       if (isStacklessThirdPartyException(event)) return null;
+      settleView(event.properties, event.event);
       scrubSecrets(event.properties);
       scrubSecrets(event.properties?.$set);
       scrubSecrets(event.properties?.$set_once);
