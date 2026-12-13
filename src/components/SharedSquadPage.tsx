@@ -1,6 +1,7 @@
 "use client";
 
 import { useDesign } from "@/context/DesignContext";
+import { preloadSpriteSheets } from "@/lib/preload";
 import { useSharedSquad } from "@/hooks/useSharedSquad";
 import SharedSquadContent from "@/components/SharedSquadContent";
 import SharedSquadRefresh from "@/components/refresh/SharedSquadRefresh";
@@ -11,6 +12,7 @@ import SharedSquadRefresh from "@/components/refresh/SharedSquadRefresh";
  * design keeps the squad.
  */
 export default function SharedSquadPage() {
+  preloadSpriteSheets();
   const { design, ready } = useDesign();
   const shared = useSharedSquad();
   // The saved design is only known after mount; see PickerPage.

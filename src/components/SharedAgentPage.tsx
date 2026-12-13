@@ -1,6 +1,7 @@
 "use client";
 
 import { useDesign } from "@/context/DesignContext";
+import { preloadSpriteSheets } from "@/lib/preload";
 import { useSharedAgent } from "@/hooks/useSharedAgent";
 import SharedAgentContent from "@/components/SharedAgentContent";
 import SharedAgentRefresh from "@/components/refresh/SharedAgentRefresh";
@@ -11,6 +12,7 @@ import SharedAgentRefresh from "@/components/refresh/SharedAgentRefresh";
  * keeps the roll.
  */
 export default function SharedAgentPage() {
+  preloadSpriteSheets();
   const { design, ready } = useDesign();
   const shared = useSharedAgent();
   // The saved design is only known after mount; see PickerPage.

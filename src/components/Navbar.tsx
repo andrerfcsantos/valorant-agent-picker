@@ -130,6 +130,9 @@ export default function Navbar() {
               width={241}
               height={96}
               alt="Agent Picker logo"
+              // At the top of every page: found by the browser's first scan
+              // of the HTML, so no preload is needed, only no lazy loading.
+              loading="eager"
             />
             <span
               className="text-[0.95rem] leading-none sm:text-2xl no-underline"

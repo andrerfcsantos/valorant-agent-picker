@@ -1,6 +1,7 @@
 "use client";
 
 import { useDesign } from "@/context/DesignContext";
+import { preloadSpriteSheets } from "@/lib/preload";
 import { usePicker } from "@/hooks/usePicker";
 import ClassicDesignNotice from "@/components/ClassicDesignNotice";
 import PickerContent from "@/components/PickerContent";
@@ -14,6 +15,7 @@ import PickerRefresh from "@/components/refresh/PickerRefresh";
  * undo all carry over.
  */
 export default function PickerPage() {
+  preloadSpriteSheets();
   const { design, ready } = useDesign();
   const picker = usePicker();
   // The saved design and options are only known after mount. Rendering the

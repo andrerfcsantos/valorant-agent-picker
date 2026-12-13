@@ -1,6 +1,7 @@
 "use client";
 
 import { useDesign } from "@/context/DesignContext";
+import { preloadSpriteSheets } from "@/lib/preload";
 import { useSquad } from "@/hooks/useSquad";
 import ClassicDesignNotice from "@/components/ClassicDesignNotice";
 import SquadContent from "@/components/SquadContent";
@@ -14,6 +15,7 @@ import SquadRefresh from "@/components/refresh/SquadRefresh";
  * shared setup's undo all carry over.
  */
 export default function SquadPage() {
+  preloadSpriteSheets();
   const { design, ready } = useDesign();
   const squad = useSquad();
   // The saved design and setup are only known after mount. Rendering the
