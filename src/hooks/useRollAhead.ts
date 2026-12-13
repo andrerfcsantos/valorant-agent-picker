@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { warmPortrait } from "@/lib/portraits";
-import { type DrawnAhead, drawAhead, takeRoll } from "@/lib/roll";
+import { type DrawnAhead, drawAhead, rollBasis, takeRoll } from "@/lib/roll";
 
 /**
  * Draws the next roll while the current one is on screen and warms its
@@ -21,12 +21,23 @@ export function useRollAhead<T extends { key: string }>(
   nonRepeating: boolean,
   { warm, round }: { warm: boolean; round: number },
 ): () => T | null {
-  const ahead = useRef<DrawnAhead<T> | null>(null);
+  const ahead = useRef<(DrawnAhead<T> & { round: number }) | null>(null);
 
   useEffect(() => {
-    ahead.current = null;
-    if (!warm || previousKey === null) return;
-    ahead.current = drawAhead(pool, previousKey, nonRepeating);
+    if (!warm || previousKey === null) {
+      ahead.current = null;
+      return;
+    }
+    // A new pool array with the same agents (the saved selection read back,
+    // say) keeps the draw: drawing again would only warm a second portrait.
+    const current = ahead.current;
+    const kept =
+      current?.round === round &&
+      current.basis === rollBasis(pool, previousKey, nonRepeating);
+    if (!kept) {
+      const drawn = drawAhead(pool, previousKey, nonRepeating);
+      ahead.current = drawn && { ...drawn, round };
+    }
     if (!ahead.current) return;
     return warmPortrait(ahead.current.agent.key);
   }, [pool, previousKey, nonRepeating, warm, round]);
