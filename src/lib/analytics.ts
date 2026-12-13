@@ -327,11 +327,20 @@ export function scrubSecrets(
   }
 }
 
+/** An event said to PostHog before it had started, kept to be said later. */
+type PendingCapture = {
+  kind: "capture";
+  event: string;
+  properties: Properties;
+  timestamp: Date;
+  /** Set on a page's own landing view: the id of the page that made it. */
+  landingOf?: string;
+};
+
 /** Something said to PostHog before it had started, kept to be said later. */
 type PendingCall =
   | { kind: "register"; properties: Properties }
-  | { kind: "capture"; event: string; properties: Properties; timestamp: Date };
-
+  | PendingCapture;
 /** The started SDK, or null while it is loading or when analytics is off. */
 let client: PostHog | null = null;
 /** True from {@link initAnalytics} until the SDK has started or failed to. */
@@ -360,22 +369,17 @@ const HANDOFF_KEY = "analyticsHandoff";
 
 /** The design every event is stamped with, as of {@link initAnalytics}. */
 let designAtStart: Properties = {};
-/** The landing page's view, until the SDK has counted it. */
-let landingView: Extract<PendingCall, { kind: "capture" }> | null = null;
+/** This page load, to tell its own landing view from one handed to it. */
+let pageId = "";
 
 /**
  * The held events as they would have been sent: each stamped with the
  * design registered when it happened, since the page that registered it is
  * going away. Registrations themselves are left behind.
  */
-function captureHandoff(): Extract<PendingCall, { kind: "capture" }>[] {
+function captureHandoff(): PendingCapture[] {
   let design = designAtStart;
-  const out: Extract<PendingCall, { kind: "capture" }>[] = [];
-  if (landingView)
-    out.push({
-      ...landingView,
-      properties: { ...design, ...landingView.properties },
-    });
+  const out: PendingCapture[] = [];
   for (const call of pending) {
     if (call.kind === "register") design = { ...design, ...call.properties };
     else out.push({ ...call, properties: { ...design, ...call.properties } });
@@ -388,7 +392,6 @@ function handOff(): void {
   if (client || !starting) return;
   const calls = captureHandoff();
   pending = [];
-  landingView = null;
   if (calls.length === 0) return;
   calls.forEach((call) => scrubSecrets(call.properties));
   try {
@@ -403,7 +406,7 @@ function handOff(): void {
 }
 
 /** Takes what an earlier page left, emptying the slot so it is sent once. */
-function takeHandoff(): Extract<PendingCall, { kind: "capture" }>[] {
+function takeHandoff(): PendingCapture[] {
   const calls = readHandoff();
   try {
     sessionStorage.removeItem(HANDOFF_KEY);
@@ -413,23 +416,27 @@ function takeHandoff(): Extract<PendingCall, { kind: "capture" }>[] {
   return calls;
 }
 
-function readHandoff(): Extract<PendingCall, { kind: "capture" }>[] {
+function readHandoff(): PendingCapture[] {
   try {
     const raw = sessionStorage.getItem(HANDOFF_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((call: unknown) => {
+    return parsed.flatMap((call: unknown): PendingCapture[] => {
       if (typeof call !== "object" || call === null) return [];
-      const { event, properties, timestamp } = call as Record<string, unknown>;
+      const { event, properties, timestamp, landingOf } = call as Record<
+        string,
+        unknown
+      >;
       const at = new Date(typeof timestamp === "string" ? timestamp : NaN);
       if (typeof event !== "string" || Number.isNaN(at.getTime())) return [];
       if (typeof properties !== "object" || properties === null) return [];
       return [
         {
-          kind: "capture" as const,
+          kind: "capture",
           event,
           properties: properties as Properties,
           timestamp: at,
+          ...(typeof landingOf === "string" ? { landingOf } : {}),
         },
       ];
     });
@@ -439,31 +446,22 @@ function readHandoff(): Extract<PendingCall, { kind: "capture" }>[] {
 }
 
 /**
- * Picks up events an earlier page could not send, and hands this page's on
- * if it goes away first. A page restored from the back/forward cache takes
- * back whatever the page it went to has not already sent.
+ * Hands this page's held events on if it goes away before the SDK starts.
+ * A page restored from the back/forward cache takes back whatever the page
+ * it went to has not sent: held again if its own SDK is still loading, sent
+ * at once if it has started.
  */
 function watchForHandoff(): void {
   if (typeof window === "undefined") return;
-  const arrive = () => {
-    const earlier = takeHandoff();
-    const here = window.location.pathname;
-    // This page's own view, handed off and now restored, is the SDK's to
-    // count again when it starts, as it would have been.
-    const own = earlier.findIndex(
-      (call) =>
-        call.event === "$pageview" && call.properties.$pathname === here,
-    );
-    if (own !== -1 && !landingView) {
-      landingView = earlier[own];
-      earlier.splice(own, 1);
-    }
-    pending = [...earlier, ...pending].slice(-MAX_PENDING);
-  };
-  arrive();
   window.addEventListener("pagehide", handOff);
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted && starting && !client) arrive();
+    if (!event.persisted) return;
+    if (client) {
+      const sdk = client;
+      takeHandoff().forEach((call) => send(sdk, call));
+    } else if (starting) {
+      pending = [...takeHandoff(), ...pending].slice(-MAX_PENDING);
+    }
   });
 }
 
@@ -514,32 +512,46 @@ export function initAnalytics(
   if (starting || client) return Promise.resolve();
   starting = true;
   designAtStart = designProperties(readDesignChoice());
-  landingView = {
-    kind: "capture",
-    event: "$pageview",
-    properties: pageContext(),
-    timestamp: new Date(),
-  };
+  pageId = Math.random().toString(36).slice(2);
+  // What earlier pages of the visit could not send goes first, then this
+  // page's view, then what happens on it.
+  pending = [
+    ...takeHandoff(),
+    {
+      kind: "capture",
+      event: "$pageview",
+      properties: { ...designAtStart, ...pageContext() },
+      timestamp: new Date(),
+      landingOf: pageId,
+    },
+  ];
   watchForHandoff();
   return new Promise<void>((resolve) => defer(resolve))
     .then(() => import("@/lib/posthogSdk"))
-    .then((sdk) => {
+    .then(async (sdk) => {
       const { posthog } = sdk;
       startPostHog(sdk, projectToken, host);
       // Registered before the SDK sends its first pageview, so every event of
       // the visit says which design it happened under. Registrations made
       // while it loaded follow, in order, with the events between them.
       posthog.register(designProperties(readDesignChoice()));
+      // The SDK counts the page it starts on, a moment after starting. If the
+      // visitor is still where they landed, this page's view is left to it,
+      // and what happened here waits until it has gone out, to follow it as
+      // it did on the page. If they have moved on, the view is sent here, in
+      // its place, so the page they landed on is still counted.
+      const own = pending.findIndex(
+        (call) => call.kind === "capture" && call.landingOf === pageId,
+      );
+      const stayed =
+        own !== -1 &&
+        (pending[own] as PendingCapture).properties.$pathname ===
+          pageContext().$pathname;
+      const earlier = stayed ? pending.slice(0, own) : pending;
+      pending = stayed ? pending.slice(own + 1) : [];
+      earlier.forEach((call) => send(posthog, call));
+      if (stayed) await afterInitialPageview();
       client = posthog;
-      // The SDK counts the page it starts on. If the visitor has moved on
-      // since landing, the page they landed on is counted here instead of
-      // being lost, at the time they landed.
-      const landed = landingView;
-      landingView = null;
-      const landedOn = landed?.properties.$pathname;
-      if (landed && landedOn && landedOn !== window.location.pathname) {
-        send(posthog, landed);
-      }
       const held = pending;
       pending = [];
       held.forEach((call) => send(posthog, call));
@@ -547,11 +559,16 @@ export function initAnalytics(
     .catch(() => {
       // Blocked or offline: the visit goes uncounted, as without the SDK.
       pending = [];
-      landingView = null;
     })
     .finally(() => {
       starting = false;
     });
+}
+
+/** Resolves once PostHog has sent the pageview it sends on starting. */
+function afterInitialPageview(): Promise<void> {
+  // It does so on a 1 ms timer set while starting; this one fires after it.
+  return new Promise((resolve) => setTimeout(resolve, 5));
 }
 
 function startPostHog(

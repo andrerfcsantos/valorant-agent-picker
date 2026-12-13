@@ -22,7 +22,11 @@ import ui from "./ui.module.css";
 import styles from "./PresetToolbar.module.css";
 
 /** The manager is most of the toolbar's code and few visitors open it. */
-const PresetSheet = dynamic(() => import("./PresetSheet"));
+// Its own boundary, so while the code arrives only the sheet waits, not the
+// picker around it.
+const PresetSheet = dynamic(() => import("./PresetSheet"), {
+  loading: () => null,
+});
 /** Fetches the manager's code as the pointer or focus reaches a way in. */
 const warmPresetSheet = () => void import("./PresetSheet");
 

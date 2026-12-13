@@ -169,3 +169,88 @@ describe("a page left before the SDK started", () => {
     expect(session.size).toBe(0);
   });
 });
+
+describe("over several pages", () => {
+  test("events keep the order they happened in", async () => {
+    const home = await openPage("/");
+    startHeld(home);
+    home.track("squad_size_changed", { squad_size: 1 });
+    fire("pagehide");
+
+    const squad = await openPage("/squad");
+    startHeld(squad);
+    squad.track("squad_size_changed", { squad_size: 2 });
+    fire("pagehide");
+
+    const about = await openPage("/about");
+    const { go, started } = startHeld(about);
+    about.track("squad_size_changed", { squad_size: 3 });
+    go();
+    await started;
+
+    // The view of /about is the SDK's own.
+    expect(captured()).toEqual([
+      { event: "$pageview", path: "/" },
+      { event: "squad_size_changed", path: "/" },
+      { event: "$pageview", path: "/squad" },
+      { event: "squad_size_changed", path: "/squad" },
+      { event: "squad_size_changed", path: "/about" },
+    ]);
+  });
+
+  test("a page that moves on before starting keeps what it was handed first", async () => {
+    const home = await openPage("/");
+    startHeld(home);
+    home.track("squad_size_changed", { squad_size: 1 });
+    fire("pagehide");
+
+    const squad = await openPage("/squad");
+    const { go, started } = startHeld(squad);
+    goTo("/about");
+    squad.track("squad_size_changed", { squad_size: 2 });
+    go();
+    await started;
+
+    expect(captured()).toEqual([
+      { event: "$pageview", path: "/" },
+      { event: "squad_size_changed", path: "/" },
+      { event: "$pageview", path: "/squad" },
+      { event: "squad_size_changed", path: "/about" },
+    ]);
+  });
+
+  test("the landing view keeps the design it was seen in", async () => {
+    const page = await openPage("/");
+    const { go, started } = startHeld(page);
+    page.registerDesign("classic", "chosen");
+    goTo("/squad");
+    go();
+    await started;
+    const [view] = sdk.capture.mock.calls;
+    expect(view[0]).toBe("$pageview");
+    expect(view[1]).toMatchObject({ $pathname: "/", design: "refresh" });
+  });
+
+  test("a restored page whose SDK has started sends what was left at once", async () => {
+    const page = await openPage("/");
+    const { go, started } = startHeld(page);
+    go();
+    await started;
+    // The page it went to left before its own SDK started.
+    session.set(
+      "analyticsHandoff",
+      JSON.stringify([
+        {
+          event: "squad_size_changed",
+          properties: { $pathname: "/squad", squad_size: 2 },
+          timestamp: new Date().toISOString(),
+        },
+      ]),
+    );
+    fire("pageshow", { persisted: true });
+    expect(captured()).toEqual([
+      { event: "squad_size_changed", path: "/squad" },
+    ]);
+    expect(session.size).toBe(0);
+  });
+});
