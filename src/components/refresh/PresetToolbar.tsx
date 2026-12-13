@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { AGENTS } from "@/data/agents";
 import { useAgents } from "@/context/AgentContext";
 import { usePresets } from "@/context/PresetContext";
@@ -16,10 +17,18 @@ import { clearPanel, readPanel, writePanel } from "@/lib/panels";
 import { type PresetChanges, presetChanges } from "@/lib/presets/changes";
 import { shortcutForIndex } from "@/lib/presets/types";
 import SpriteIcon from "@/components/SpriteIcon";
-import PresetSheet from "./PresetSheet";
 import TipButton from "./TipButton";
 import ui from "./ui.module.css";
 import styles from "./PresetToolbar.module.css";
+
+/** The manager is most of the toolbar's code and few visitors open it. */
+// Its own boundary, so while the code arrives only the sheet waits, not the
+// picker around it.
+const PresetSheet = dynamic(() => import("./PresetSheet"), {
+  loading: () => null,
+});
+/** Fetches the manager's code as the pointer or focus reaches a way in. */
+const warmPresetSheet = () => void import("./PresetSheet");
 
 /**
  * Which preset the selection comes from, and everything done about that from
@@ -285,6 +294,8 @@ export default function PresetToolbar() {
                   type="button"
                   className={ui.link}
                   aria-haspopup="dialog"
+                  onPointerEnter={warmPresetSheet}
+                  onFocus={warmPresetSheet}
                   onClick={openManager}
                 >
                   Manage presets
@@ -372,6 +383,8 @@ export default function PresetToolbar() {
             type="button"
             className={`${ui.link} ${styles.manage}`}
             aria-haspopup="dialog"
+            onPointerEnter={warmPresetSheet}
+            onFocus={warmPresetSheet}
             onClick={openManager}
           >
             Manage presets
@@ -384,16 +397,19 @@ export default function PresetToolbar() {
         <span key={announcement.n}>{announcement.text}</span>
       </p>
 
-      <PresetSheet
-        open={managing}
-        onClose={() => {
-          setManaging(false);
-          clearPanel("presets");
-          // Whatever opened the sheet may be gone, so focus returns to the
-          // name, which shows what the sheet left applied.
-          buttonRef.current?.focus();
-        }}
-      />
+      {/* Mounted only while open, so its code loads on the first opening. */}
+      {managing && (
+        <PresetSheet
+          open={managing}
+          onClose={() => {
+            setManaging(false);
+            clearPanel("presets");
+            // Whatever opened the sheet may be gone, so focus returns to the
+            // name, which shows what the sheet left applied.
+            buttonRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -487,7 +503,6 @@ function ChangesTray({ presetName, changes, agentName }: ChangesTrayProps) {
           <SpriteIcon
             key={key}
             agentKey={key}
-            type="icon"
             alt=""
             className={styles.trayFace}
           />
@@ -508,7 +523,6 @@ function ChangesTray({ presetName, changes, agentName }: ChangesTrayProps) {
               >
                 <SpriteIcon
                   agentKey={key}
-                  type="icon"
                   alt=""
                   className={styles.changeIcon}
                 />

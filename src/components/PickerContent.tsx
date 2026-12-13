@@ -6,10 +6,11 @@ import { useAgents } from "@/context/AgentContext";
 import type { Picker } from "@/hooks/usePicker";
 import { track } from "@/lib/analytics";
 import AgentCard from "./AgentCard";
+import { PickerIntro } from "./ClassicIntros";
 import PresetBar from "./PresetBar";
 import ShareButton from "./ShareButton";
 import SharedPresetNotice from "./SharedPresetNotice";
-import SpriteIcon from "./SpriteIcon";
+import AgentPortrait from "./AgentPortrait";
 import RoleSpriteIcon from "./RoleSpriteIcon";
 import styles from "./PickerContent.module.css";
 
@@ -133,12 +134,12 @@ export default function PickerContent({ picker }: { picker: Picker }) {
             {showPortrait && (
               <div className={styles.portraitContainer}>
                 {chosenAgent && (
-                  <SpriteIcon
+                  <AgentPortrait
                     key={`portrait-${chosenAgent.key}-${agentCount}`}
                     className={styles.chosenAgentImage}
                     agentKey={chosenAgent.key}
-                    type="portrait"
                     alt={`${chosenAgent.name} portrait`}
+                    priority
                   />
                 )}
               </div>
@@ -178,14 +179,7 @@ export default function PickerContent({ picker }: { picker: Picker }) {
         <div className={styles.rightContent}>
           <h1 className={styles.rightTitle}>Filter Agents</h1>
 
-          <p className={styles.pageDescription}>
-            Select which agents you want to include for the random selection,
-            then hit <strong>Randomize Agent</strong> to get your pick.
-            <br />
-            You can select/unselect agents individually, by role, or in one
-            click with a preset. Keyboard shortcuts are available — click{" "}
-            <strong>?</strong> on the bottom of the page to see the full list.
-          </p>
+          <PickerIntro className={styles.pageDescription} />
 
           <div
             className={`${styles.filterDescription} ${styles.selectedAgentsInfo}`}

@@ -85,7 +85,9 @@
 }
 
 .chosenAgentImage {
+  display: block;
   width: 100%;
+  height: auto;
   aspect-ratio: 1 / 1;
   animation: fadeIn 0.15s ease-out;
 }

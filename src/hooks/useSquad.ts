@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { Agent } from "@/data/agents";
 import { beforeDesignChange, track } from "@/lib/analytics";
+import { debouncedWrite } from "@/lib/debouncedWrite";
 import {
   MAX_SLOTS,
   computeSquad,
@@ -35,6 +36,13 @@ interface SquadSetup {
  */
 const FILTER_EVENT_DELAY_MS = 2000;
 
+/**
+ * How long the slot filters must sit still before they are saved. Typing a
+ * name or clicking through agents would otherwise serialise all five slots
+ * on every keystroke and click.
+ */
+const SAVE_DELAY_MS = 300;
+
 interface PendingFilterEvent {
   timer: ReturnType<typeof setTimeout>;
   send: () => void;
@@ -63,6 +71,12 @@ export function useSquad() {
   const setupBeforeShare = useRef<SquadSetup | null>(null);
   const pendingFilterEvents = useRef(new Map<number, PendingFilterEvent>());
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The configs last written straight to storage, which need no second,
+  // later write: another tab may have saved over them by then.
+  const persistedConfigs = useRef<SlotConfig[] | null>(null);
+  const [configsWriter] = useState(() =>
+    debouncedWrite(saveSquadSlotConfigs, SAVE_DELAY_MS),
+  );
 
   // Leaving the page or switching design within the delay still reports the
   // edit, under the design it was made in.
@@ -83,13 +97,33 @@ export function useSquad() {
     };
   }, []);
 
-  const applySetup = useCallback((setup: SquadSetup) => {
-    setConfigs(setup.configs);
-    setSquadSize(setup.size);
-    saveSquadSlotConfigs(setup.configs);
-    saveSquadSize(setup.size);
-    setAgents(computeSquad(setup.configs, setup.size));
-  }, []);
+  // A save still waiting when the page is hidden, left or unmounted is written
+  // then, so the last edit is never lost.
+  useEffect(() => {
+    const flushWhenHidden = () => {
+      if (document.visibilityState === "hidden") configsWriter.flush();
+    };
+    window.addEventListener("pagehide", configsWriter.flush);
+    document.addEventListener("visibilitychange", flushWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", configsWriter.flush);
+      document.removeEventListener("visibilitychange", flushWhenHidden);
+      configsWriter.flush();
+    };
+  }, [configsWriter]);
+
+  const applySetup = useCallback(
+    (setup: SquadSetup) => {
+      configsWriter.cancel();
+      persistedConfigs.current = setup.configs;
+      setConfigs(setup.configs);
+      setSquadSize(setup.size);
+      saveSquadSlotConfigs(setup.configs);
+      saveSquadSize(setup.size);
+      setAgents(computeSquad(setup.configs, setup.size));
+    },
+    [configsWriter],
+  );
 
   // Load state from localStorage on mount, unless the URL carries a shared setup
   useEffect(() => {
@@ -125,10 +159,12 @@ export function useSquad() {
     setMounted(true);
   }, [applySetup]);
 
-  // Persist configs when they change
+  // Persist configs when they change, once they have sat still
   useEffect(() => {
-    if (mounted) saveSquadSlotConfigs(configs);
-  }, [configs, mounted]);
+    if (mounted && configs !== persistedConfigs.current) {
+      configsWriter.schedule(configs);
+    }
+  }, [configs, mounted, configsWriter]);
 
   const randomizeAll = useCallback(() => {
     setAgents(computeSquad(configs, squadSize));

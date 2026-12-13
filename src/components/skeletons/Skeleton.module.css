@@ -1,0 +1,31 @@
+/* Placeholders for what only the browser can fill in (the roll, the saved
+   selection and settings), each the size of what replaces it. Pages render
+   one skeleton per design and CSS shows the visitor's (see only-refresh and
+   only-classic in refresh.css), so the HTML is laid out right before React
+   has loaded. */
+
+/* A block the size of something not known yet. */
+.bone {
+  display: block;
+  background: var(--vp-tile);
+}
+
+/* Takes its room, shows nothing: text whose value is not known yet. */
+.hidden {
+  visibility: hidden;
+}
+
+/* An agent tile with nobody on it yet. */
+.tile {
+  cursor: default;
+}
+
+.tile:hover {
+  background: var(--vp-tile);
+}
+
+/* The classic design's placeholders, on its lighter page. */
+.classicBone {
+  display: block;
+  background: rgb(255 255 255 / 0.06);
+}

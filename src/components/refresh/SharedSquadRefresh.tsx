@@ -192,7 +192,6 @@ export default function SharedSquadRefresh({
                     {player.agent && (
                       <SpriteIcon
                         agentKey={player.agent.key}
-                        type="icon"
                         alt=""
                         className={`${styles.face} ${unveiling ? styles.unveil : ""}`}
                       />

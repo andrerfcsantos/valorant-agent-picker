@@ -7,9 +7,10 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 export default async function Image() {
-  const publicDir = join(process.cwd(), "public");
+  // Build-time inputs, kept out of public/ so they are not deployed.
+  const imagesDir = join(process.cwd(), "images");
   const ogFontsDir = join(process.cwd(), "src", "assets", "fonts");
-  const iconsDir = join(publicDir, "imgs", "agents", "icons");
+  const iconsDir = join(imagesDir, "agents", "icons");
 
   const iconFiles = (await readdir(iconsDir))
     .filter((f) => f.endsWith(".png"))
@@ -18,7 +19,7 @@ export default async function Image() {
   const [tungstenBold, dinNext, logo, ...iconBuffers] = await Promise.all([
     readFile(join(ogFontsDir, "Tungsten-Bold.ttf")),
     readFile(join(ogFontsDir, "DINNextW1G-Regular.ttf")),
-    readFile(join(publicDir, "imgs", "logo", "ap-logo.png")),
+    readFile(join(imagesDir, "og", "ap-logo.png")),
     ...iconFiles.map((f) => readFile(join(iconsDir, f))),
   ]);
 

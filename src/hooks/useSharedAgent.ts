@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAllAgents } from "@/data/agents";
+import { poolFor } from "@/lib/pool";
 import { useDesign } from "@/context/DesignContext";
+import { useRollAhead } from "@/hooks/useRollAhead";
 import { agentPoolProps, track } from "@/lib/analytics";
 import { ShareErrorReason } from "@/lib/share/binary";
 import { tryDecodeShare } from "@/lib/share/codec";
@@ -27,19 +29,6 @@ type ViewState =
       /** True once the visitor has rolled for themselves. */
       ownRoll: boolean;
     };
-
-function pickRandom(
-  pool: { key: string }[],
-  nonRepeating: boolean,
-  previousKey: string | null,
-): string | null {
-  if (pool.length === 0) return null;
-  let candidates = pool;
-  if (nonRepeating && previousKey && pool.length > 1) {
-    candidates = pool.filter((agent) => agent.key !== previousKey);
-  }
-  return candidates[Math.floor(Math.random() * candidates.length)].key;
-}
 
 /**
  * A shared roll: the agent somebody sent, the pool and settings it came from,
@@ -97,23 +86,32 @@ export function useSharedAgent() {
     track("shared_link_opened", { share_type: "agent_result", valid: true });
   }, []);
 
-  const pool = useMemo(() => {
-    if (view.status !== "ready") return [];
-    const all = getAllAgents();
-    const selected = all.filter((agent) =>
-      view.picker.selected.includes(agent.key),
-    );
-    // Matches the picker: no selection means every agent is in play.
-    return selected.length > 0 ? selected : all;
-  }, [view]);
+  // The picker's pool, so a link rolls from what its sender rolled from.
+  const pool = useMemo(
+    () =>
+      view.status === "ready" ? poolFor(new Set(view.picker.selected)) : [],
+    [view],
+  );
+
+  const ready = view.status === "ready" ? view : null;
+  // A roll somebody sent stays sealed in the new design until revealed, and
+  // there is no rolling again before that, so nothing to draw ahead for.
+  const canReroll =
+    ready !== null &&
+    (ready.ownRoll ||
+      revealed ||
+      !ready.agentKey ||
+      !agentByKey.has(ready.agentKey));
+  const nextRoll = useRollAhead(
+    pool,
+    ready?.agentKey ?? null,
+    ready?.picker.nonRepeating ?? false,
+    { warm: canReroll && (ready?.picker.showPortrait ?? false), round: rolls },
+  );
 
   const handleReroll = useCallback(() => {
     if (view.status !== "ready" || pool.length === 0) return;
-    const agentKey = pickRandom(
-      pool,
-      view.picker.nonRepeating,
-      view.agentKey ?? null,
-    );
+    const agentKey = nextRoll()?.key ?? null;
     setView({ status: "ready", picker: view.picker, agentKey, ownRoll: true });
     setRolls((count) => count + 1);
     const agent = agentKey ? agentByKey.get(agentKey) : undefined;
@@ -135,7 +133,7 @@ export function useSharedAgent() {
         result: { agentKey },
       }),
     );
-  }, [view, pool]);
+  }, [view, pool, nextRoll]);
 
   if (view.status !== "ready") return view;
 

@@ -9,6 +9,7 @@ import { track } from "@/lib/analytics";
 import { buildDefaultPresets } from "@/lib/presets/defaults";
 import { presetShareUrl } from "@/lib/presets/share";
 import { SavedPreset, shortcutForIndex } from "@/lib/presets/types";
+import { PresetsIntro } from "./ClassicIntros";
 import PresetNameField from "./PresetNameField";
 
 interface Breakdown {
@@ -112,20 +113,7 @@ export default function PresetsContent() {
     <div className="preset-page">
       <h1>Manage presets</h1>
 
-      <p className="preset-page-intro">
-        Presets save a set of agent filters so you can put them back in one
-        click. Apply one from the Presets card above the agents on the{" "}
-        <Link href="/" prefetch={false}>
-          picker
-        </Link>
-        , or press its number key.
-      </p>
-      <p className="preset-page-intro">
-        To change which agents a preset holds, apply it on the picker, adjust
-        the filters there and press <strong>Update</strong>. The order below is
-        the order the presets appear in — and the first ten are the ones the
-        number keys reach.
-      </p>
+      <PresetsIntro />
 
       <div className="preset-page-actions">
         <Link className="action-button" href="/" prefetch={false}>

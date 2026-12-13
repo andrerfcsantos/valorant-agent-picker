@@ -1,39 +1,28 @@
-import {
-  spritePositions,
-  ICON_SPRITE,
-  PORTRAIT_SPRITE,
-} from "@/data/spriteMap";
-
-type SpriteConfig = typeof ICON_SPRITE | typeof PORTRAIT_SPRITE;
+import { spritePositions, ICON_SPRITE } from "@/data/spriteMap";
 
 interface SpriteIconProps {
   agentKey: string;
-  type: "icon" | "portrait";
   className?: string;
   alt: string;
 }
 
-function getSpriteStyle(sprite: SpriteConfig, col: number, row: number) {
-  const bgPctX = sprite.columns <= 1 ? 0 : (col / (sprite.columns - 1)) * 100;
-  const bgPctY = sprite.rows <= 1 ? 0 : (row / (sprite.rows - 1)) * 100;
-
-  return {
-    backgroundImage: `url(${sprite.src})`,
-    backgroundPosition: `${bgPctX}% ${bgPctY}%`,
-    backgroundSize: `${sprite.columns * 100}% auto`,
-    backgroundRepeat: "no-repeat",
-  } as const;
-}
-
+/**
+ * An agent's icon, cut from the icon sprite sheet: rosters show every agent
+ * at once, so one sheet is fewer requests than a file each. Portraits are
+ * shown one at a time and come from their own files (see `AgentPortrait`).
+ */
 export default function SpriteIcon({
   agentKey,
-  type,
   className,
   alt,
 }: SpriteIconProps) {
-  const sprite = type === "icon" ? ICON_SPRITE : PORTRAIT_SPRITE;
   const pos = spritePositions[agentKey];
   if (!pos) return null;
+
+  const bgPctX =
+    ICON_SPRITE.columns <= 1 ? 0 : (pos.col / (ICON_SPRITE.columns - 1)) * 100;
+  const bgPctY =
+    ICON_SPRITE.rows <= 1 ? 0 : (pos.row / (ICON_SPRITE.rows - 1)) * 100;
 
   return (
     <div
@@ -44,7 +33,12 @@ export default function SpriteIcon({
       // names it.
       aria-hidden={alt ? undefined : true}
       className={className}
-      style={getSpriteStyle(sprite, pos.col, pos.row)}
+      style={{
+        backgroundImage: `url(${ICON_SPRITE.src})`,
+        backgroundPosition: `${bgPctX}% ${bgPctY}%`,
+        backgroundSize: `${ICON_SPRITE.columns * 100}% auto`,
+        backgroundRepeat: "no-repeat",
+      }}
     />
   );
 }

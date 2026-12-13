@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { BmcLogo } from "./BrandIcons";
 import styles from "./about.module.css";
 
 /**
@@ -48,14 +48,7 @@ export default function AboutContent() {
         target="_blank"
         rel="noopener noreferrer"
       >
-        <Image
-          className={styles.bmcLogo}
-          src="/imgs/navbar/bmc.svg"
-          width={32}
-          height={32}
-          alt="Buy Me A Coffee"
-          unoptimized
-        />
+        <BmcLogo className={styles.bmcLogo} title="Buy Me A Coffee" />
       </a>
 
       <h2 className={styles.title}>Other pickers</h2>

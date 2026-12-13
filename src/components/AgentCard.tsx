@@ -24,7 +24,6 @@ export default function AgentCard({
       <SpriteIcon
         className={styles.image}
         agentKey={agent.key}
-        type="icon"
         alt={`${agent.name} icon`}
       />
       <div className={styles.name}>{agent.name}</div>

@@ -4,6 +4,7 @@ import { getAgentsByRole } from "@/data/agents";
 import type { Role } from "@/data/agents";
 import type { Squad } from "@/hooks/useSquad";
 import { MAX_SLOTS } from "@/lib/squadService";
+import { SquadIntro } from "./ClassicIntros";
 import ShareButton from "./ShareButton";
 import SharedPresetNotice from "./SharedPresetNotice";
 import SquadSlot from "./SquadSlot";
@@ -41,16 +42,7 @@ export default function SquadContent({ squad }: { squad: Squad }) {
 
       <h1 className={styles.title}>Build Your Squad</h1>
 
-      <p className={styles.pageDescription}>
-        Choose your squad size and hit <strong>Randomize Squad</strong> to get a
-        random squad.
-        <br />
-        You can select the pool of random agents for each slot and give it a
-        name.
-        <br />
-        <strong>Share squad</strong> sends a link that reveals this squad — the
-        agents stay hidden until it is opened.
-      </p>
+      <SquadIntro className={styles.pageDescription} />
 
       <div className={styles.sizeSelector}>
         {Array.from({ length: MAX_SLOTS }, (_, i) => i + 1).map((n) => (

@@ -2,7 +2,15 @@ import { describe, expect, test, vi } from "vite-plus/test";
 
 // A stand-in SDK, so the order of what reaches PostHog can be checked.
 const sdk = vi.hoisted(() => ({
-  init: vi.fn(),
+  // Like PostHog, it counts the page a moment after starting.
+  init: vi.fn(
+    (_token: string, config: { before_send?: (event: unknown) => unknown }) => {
+      setTimeout(
+        () => config.before_send?.({ event: "$pageview", properties: {} }),
+        1,
+      );
+    },
+  ),
   register: vi.fn(),
   capture: vi.fn(),
 }));
@@ -17,8 +25,10 @@ const { beforeDesignChange, initAnalytics, registerDesign, track } =
   await import("./analytics");
 
 describe("switching design with an event held back", () => {
-  test("the event is sent before the new design is registered", () => {
-    initAnalytics("test-token", "https://example.test");
+  test("the event is sent before the new design is registered", async () => {
+    await initAnalytics("test-token", "https://example.test", {
+      defer: (start) => start(),
+    });
     sdk.register.mockClear();
     sdk.capture.mockClear();
 

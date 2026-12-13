@@ -68,7 +68,6 @@ export default function SharedSquadContent({
                   <SpriteIcon
                     className={styles.slotAgentIcon}
                     agentKey={agent.key}
-                    type="icon"
                     alt={`${agent.name} icon`}
                   />
                   <RoleSpriteIcon

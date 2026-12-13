@@ -17,6 +17,8 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const MASTERS = path.join(ROOT, "images", "logo");
 const LOGO_DIR = path.join(ROOT, "public", "imgs", "logo");
 const APP_DIR = path.join(ROOT, "src", "app");
+/** Read at build time only, so kept out of public/. */
+const OG_DIR = path.join(ROOT, "images", "og");
 
 /** Wide "AP" lettering: navbar, favicons, social cards. */
 const WORDMARK = path.join(MASTERS, "valorant-ap-only.png");
@@ -155,7 +157,8 @@ await fs.mkdir(LOGO_DIR, { recursive: true });
 // Navbar logo: drawn 2em (32px) tall, rendered at 3x for high-DPI screens.
 await webp(byHeight(wordmark, 96), path.join(LOGO_DIR, "ap-logo.webp"));
 // Social cards: satori (next/og) cannot decode WebP, so this one is PNG.
-await png(byHeight(wordmark, 240), path.join(LOGO_DIR, "ap-logo.png"));
+await fs.mkdir(OG_DIR, { recursive: true });
+await png(byHeight(wordmark, 240), path.join(OG_DIR, "ap-logo.png"));
 
 const ico = await favicon(wordmark);
 await writeIco(path.join(APP_DIR, "favicon.ico"), ico);

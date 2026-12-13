@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "vp lint",
-    "generate-sprites": "npx tsx scripts/generate-sprites.ts",
+    "generate-sprites": "node scripts/generate-sprites.mts",
     "generate-logos": "node scripts/generate-logos.mts",
     "preview": "next build && wrangler dev",
     "deploy": "next build && wrangler deploy",

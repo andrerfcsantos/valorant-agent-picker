@@ -6,7 +6,7 @@ import type { Picker } from "@/hooks/usePicker";
 import RoleSpriteIcon from "@/components/RoleSpriteIcon";
 import ShareButton from "@/components/ShareButton";
 import SharedPresetNotice from "@/components/SharedPresetNotice";
-import SpriteIcon from "@/components/SpriteIcon";
+import AgentPortrait from "@/components/AgentPortrait";
 import FeedbackBanner from "./FeedbackBanner";
 import { useResultIntoView } from "./scroll";
 import AgentPool from "./AgentPool";
@@ -65,12 +65,12 @@ export default function PickerRefresh({ picker }: { picker: Picker }) {
           <>
             {showPortrait && (
               <div className={styles.portraitFrame}>
-                <SpriteIcon
+                <AgentPortrait
                   key={agentCount}
                   agentKey={chosenAgent.key}
-                  type="portrait"
                   className={`${styles.portrait} ${ui.land}`}
                   alt={`${chosenAgent.name} portrait`}
+                  priority
                 />
               </div>
             )}

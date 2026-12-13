@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { notePageview } from "@/lib/analytics";
 import {
   currentPageLocation,
   sendEvent,
@@ -23,6 +24,9 @@ const TITLE_WAIT_MS = 1000;
  * events" is ever enabled for the GA4 property, stop sending the page_view
  * here to avoid counting each navigation twice, but keep the setPageContext
  * call.
+ *
+ * PostHog watches route changes itself, but only once it has loaded; until
+ * then each one is held for it here.
  */
 export default function PageViewTracker() {
   const pathname = usePathname();
@@ -39,6 +43,7 @@ export default function PageViewTracker() {
       return;
     }
     if (previous === pathname) return;
+    const titlePostHogView = notePageview();
 
     // Like GA4's own history tracking, report the previous in-app page as
     // the referrer instead of the landing page's document.referrer.
@@ -57,6 +62,7 @@ export default function PageViewTracker() {
       observer.disconnect();
       clearTimeout(fallback);
       lastSentTitle.current = document.title;
+      titlePostHogView?.(document.title);
       sendEvent("page_view", {
         page_location: pageLocation,
         page_referrer: pageReferrer,

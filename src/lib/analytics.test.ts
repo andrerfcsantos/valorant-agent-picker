@@ -94,9 +94,38 @@ describe("redactUrl", () => {
     );
   });
 
+  test("hides a payload whose param name is encoded", () => {
+    expect(
+      redactUrl("https://www.valorantpicker.com/share/squad?%64=AbC&utm=a"),
+    ).toBe("https://www.valorantpicker.com/share/squad?%64=REDACTED&utm=a");
+    expect(redactUrl("https://www.valorantpicker.com/?%E0%A4%A=x")).toBe(
+      "https://www.valorantpicker.com/?%E0%A4%A=REDACTED",
+    );
+  });
+
   test("leaves look-alike params alone", () => {
     const url = "https://www.valorantpicker.com/?id=1&dd=2&ad=3";
     expect(redactUrl(url)).toBe(url);
+  });
+});
+
+describe("scrubSecrets on keys", () => {
+  test("redacts URLs used as keys, as in heatmap data", () => {
+    const properties: Record<string, unknown> = {
+      $heatmap_data: {
+        "https://www.valorantpicker.com/share/squad?d=SECRET1": [{ x: 1 }],
+        "https://www.valorantpicker.com/share/squad?d=SECRET2": [{ x: 2 }],
+        "https://www.valorantpicker.com/squad": [{ x: 3 }],
+      },
+    };
+    scrubSecrets(properties);
+    expect(properties.$heatmap_data).toEqual({
+      "https://www.valorantpicker.com/share/squad?d=REDACTED": [
+        { x: 1 },
+        { x: 2 },
+      ],
+      "https://www.valorantpicker.com/squad": [{ x: 3 }],
+    });
   });
 });
 

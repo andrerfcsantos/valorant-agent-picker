@@ -101,7 +101,6 @@ function Roster({ preset }: { preset: SavedPreset }) {
                 >
                   <SpriteIcon
                     agentKey={agent.key}
-                    type="icon"
                     alt={agent.name}
                     className={styles.faceImage}
                   />

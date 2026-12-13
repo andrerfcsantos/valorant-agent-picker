@@ -7,6 +7,7 @@ import KeyboardShortcutHint from "@/components/KeyboardShortcutHint";
 import PageViewTracker from "@/components/PageViewTracker";
 import { GA_MEASUREMENT_ID } from "@/lib/googleAnalytics";
 import { DESIGN_BOOT_SCRIPT } from "@/lib/design";
+import { preloadFonts } from "@/lib/preload";
 import { SHARE_PARAM } from "@/lib/share/urls";
 import "./globals.css";
 import "./refresh.css";
@@ -35,6 +36,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  preloadFonts();
   return (
     // The boot script below sets data-design before React hydrates, which
     // React would otherwise report as a mismatch on this one element.
@@ -45,54 +47,22 @@ export default function RootLayout({
           id="design-boot"
           dangerouslySetInnerHTML={{ __html: DESIGN_BOOT_SCRIPT }}
         />
-
-        {/* Preload fonts */}
-        <link
-          rel="preload"
-          href="/fonts/Tungsten-Bold.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/fonts/valorant-regular-webfont.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/fonts/DINNextW1G-Regular.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-
-        {/* Preload navbar assets */}
-        <link
-          rel="preload"
-          href="/imgs/logo/ap-logo.webp"
-          as="image"
-          type="image/webp"
-        />
-
-        {/* Preload role icons sprite */}
-        <link
-          rel="preload"
-          href="/imgs/roles/role-icons-sprite.webp"
-          as="image"
-          type="image/webp"
-        />
-
-        {/* Preload agent icon sprite */}
-        <link
-          rel="preload"
-          href="/imgs/agents/agent-icons-sprite.webp"
-          as="image"
-          type="image/webp"
-        />
-
+      </head>
+      <body>
+        <SiteChrome
+          navbar={<Navbar />}
+          footer={<Footer />}
+          extras={
+            <>
+              <KeyboardShortcutHint />
+              <PageViewTracker />
+            </>
+          }
+        >
+          {children}
+        </SiteChrome>
+        {/* Loaded after hydration either way; in <body>, where Next.js wants
+            afterInteractive scripts. */}
         <Script
           async
           src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
@@ -127,20 +97,6 @@ export default function RootLayout({
             });
           `}
         </Script>
-      </head>
-      <body>
-        <SiteChrome
-          navbar={<Navbar />}
-          footer={<Footer />}
-          extras={
-            <>
-              <KeyboardShortcutHint />
-              <PageViewTracker />
-            </>
-          }
-        >
-          {children}
-        </SiteChrome>
       </body>
     </html>
   );
