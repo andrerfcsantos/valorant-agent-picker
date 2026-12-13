@@ -1,12 +1,22 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useDesign } from "@/context/DesignContext";
-import { preloadSpriteSheets } from "@/lib/preload";
 import { usePicker } from "@/hooks/usePicker";
-import ClassicDesignNotice from "@/components/ClassicDesignNotice";
-import PickerContent from "@/components/PickerContent";
+import { bootedClassic } from "@/lib/classicDesign";
+import { preloadSpriteSheets } from "@/lib/preload";
 import PickerRefresh from "@/components/refresh/PickerRefresh";
 import PickerSkeleton from "@/components/skeletons/PickerSkeleton";
+
+// The classic design is the exception now, so its code is fetched only for
+// those on it, the skeleton standing in until it arrives.
+const PickerContent = dynamic(() => import("@/components/PickerContent"), {
+  loading: () => <PickerSkeleton />,
+});
+const ClassicDesignNotice = dynamic(
+  () => import("@/components/ClassicDesignNotice"),
+);
+if (bootedClassic()) void import("@/components/PickerContent");
 
 /**
  * The random agent page, in whichever design the visitor is on.

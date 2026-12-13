@@ -1,12 +1,22 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useDesign } from "@/context/DesignContext";
+import { bootedClassic } from "@/lib/classicDesign";
 import { preloadSpriteSheets } from "@/lib/preload";
 import { useSquad } from "@/hooks/useSquad";
-import ClassicDesignNotice from "@/components/ClassicDesignNotice";
-import SquadContent from "@/components/SquadContent";
 import SquadRefresh from "@/components/refresh/SquadRefresh";
 import SquadSkeleton from "@/components/skeletons/SquadSkeleton";
+
+// The classic design is the exception now, so its code is fetched only for
+// those on it, the skeleton standing in until it arrives.
+const SquadContent = dynamic(() => import("@/components/SquadContent"), {
+  loading: () => <SquadSkeleton />,
+});
+const ClassicDesignNotice = dynamic(
+  () => import("@/components/ClassicDesignNotice"),
+);
+if (bootedClassic()) void import("@/components/SquadContent");
 
 /**
  * The squad generator, in whichever design the visitor is on.

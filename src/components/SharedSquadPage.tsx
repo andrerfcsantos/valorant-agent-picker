@@ -1,11 +1,22 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useDesign } from "@/context/DesignContext";
+import { bootedClassic } from "@/lib/classicDesign";
 import { preloadSpriteSheets } from "@/lib/preload";
 import { SharedLoading } from "@/components/skeletons/SharedLoading";
 import { useSharedSquad } from "@/hooks/useSharedSquad";
-import SharedSquadContent from "@/components/SharedSquadContent";
 import SharedSquadRefresh from "@/components/refresh/SharedSquadRefresh";
+
+// The classic design is the exception now, so its code is fetched only for
+// those on it, the skeleton standing in until it arrives.
+const SharedSquadContent = dynamic(
+  () => import("@/components/SharedSquadContent"),
+  {
+    loading: () => <SharedLoading />,
+  },
+);
+if (bootedClassic()) void import("@/components/SharedSquadContent");
 
 /**
  * The page a "Share this squad" link opens, in whichever design the visitor

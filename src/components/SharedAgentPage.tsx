@@ -1,11 +1,22 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useDesign } from "@/context/DesignContext";
+import { bootedClassic } from "@/lib/classicDesign";
 import { preloadSpriteSheets } from "@/lib/preload";
 import { SharedLoading } from "@/components/skeletons/SharedLoading";
 import { useSharedAgent } from "@/hooks/useSharedAgent";
-import SharedAgentContent from "@/components/SharedAgentContent";
 import SharedAgentRefresh from "@/components/refresh/SharedAgentRefresh";
+
+// The classic design is the exception now, so its code is fetched only for
+// those on it, the skeleton standing in until it arrives.
+const SharedAgentContent = dynamic(
+  () => import("@/components/SharedAgentContent"),
+  {
+    loading: () => <SharedLoading />,
+  },
+);
+if (bootedClassic()) void import("@/components/SharedAgentContent");
 
 /**
  * The page a "Share this roll" link opens, in whichever design the visitor is

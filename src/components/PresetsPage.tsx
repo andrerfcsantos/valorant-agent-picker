@@ -1,10 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useDesign } from "@/context/DesignContext";
+import { bootedClassic } from "@/lib/classicDesign";
 import { preloadSpriteSheets } from "@/lib/preload";
-import PresetsContent from "@/components/PresetsContent";
 import PresetsRefresh from "@/components/refresh/PresetsRefresh";
 import PresetsSkeleton from "@/components/skeletons/PresetsSkeleton";
+
+// The classic design is the exception now, so its code is fetched only for
+// those on it, the skeleton standing in until it arrives.
+const PresetsContent = dynamic(() => import("@/components/PresetsContent"), {
+  loading: () => <PresetsSkeleton />,
+});
+if (bootedClassic()) void import("@/components/PresetsContent");
 
 /** The manage presets page, in whichever design the visitor is on. */
 export default function PresetsPage() {
