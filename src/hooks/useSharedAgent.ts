@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAllAgents } from "@/data/agents";
+import { poolFor } from "@/lib/pool";
 import { useDesign } from "@/context/DesignContext";
 import { useRollAhead } from "@/hooks/useRollAhead";
 import { agentPoolProps, track } from "@/lib/analytics";
@@ -85,15 +86,12 @@ export function useSharedAgent() {
     track("shared_link_opened", { share_type: "agent_result", valid: true });
   }, []);
 
-  const pool = useMemo(() => {
-    if (view.status !== "ready") return [];
-    const all = getAllAgents();
-    const selected = all.filter((agent) =>
-      view.picker.selected.includes(agent.key),
-    );
-    // Matches the picker: no selection means every agent is in play.
-    return selected.length > 0 ? selected : all;
-  }, [view]);
+  // The picker's pool, so a link rolls from what its sender rolled from.
+  const pool = useMemo(
+    () =>
+      view.status === "ready" ? poolFor(new Set(view.picker.selected)) : [],
+    [view],
+  );
 
   const ready = view.status === "ready" ? view : null;
   // A roll somebody sent stays sealed in the new design until revealed, and

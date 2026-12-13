@@ -13,8 +13,10 @@ import SquadSkeleton from "@/components/skeletons/SquadSkeleton";
 const SquadContent = dynamic(() => import("@/components/SquadContent"), {
   loading: () => <SquadSkeleton />,
 });
+// Its own boundary, so a slow fetch holds back only the notice.
 const ClassicDesignNotice = dynamic(
   () => import("@/components/ClassicDesignNotice"),
+  { loading: () => null },
 );
 if (bootedClassic()) void import("@/components/SquadContent");
 

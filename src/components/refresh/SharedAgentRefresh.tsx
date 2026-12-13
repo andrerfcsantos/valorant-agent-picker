@@ -64,9 +64,9 @@ export default function SharedAgentRefresh({
   // A line-up of just the rolled agent is the answer, so it waits for the
   // reveal too, and so does the link that would open it in the picker.
   const lineupHidden = sealed && pool.length === 1 && pool[0].key === agent.key;
-  // Fetches the portrait as soon as the visitor reaches for Reveal, so the
-  // card does not turn over onto an empty frame. Not before: the request
-  // would name the agent while the card is still down.
+  // Fetches the portrait on the click that reveals it, a render ahead of the
+  // revealed card asking for it. Not on hover, focus or touch: the visitor
+  // can still back out then, and the request names the agent.
   const warmReveal =
     sealed && picker.showPortrait
       ? () => warmPortrait(agent.key, { now: true })
@@ -174,9 +174,6 @@ export default function SharedAgentRefresh({
             <button
               type="button"
               className={ui.roll}
-              onPointerEnter={warmReveal}
-              onTouchStart={warmReveal}
-              onFocus={warmReveal}
               onClick={() => {
                 warmReveal?.();
                 setUnveilArmed(true);

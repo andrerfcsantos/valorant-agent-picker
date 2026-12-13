@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getAgentsByRole, getAllAgents } from "@/data/agents";
+import { getAgentsByRole } from "@/data/agents";
 import type { Agent, Role } from "@/data/agents";
 import { useAgents } from "@/context/AgentContext";
 import { usePresets } from "@/context/PresetContext";
@@ -15,16 +15,10 @@ import {
   saveShowPortrait,
 } from "@/lib/localStorage";
 import { SHORTCUT_COUNT, shortcutForIndex } from "@/lib/presets/types";
+import { poolFor } from "@/lib/pool";
 import { pickFrom } from "@/lib/roll";
 import { PickerPreset } from "@/lib/share/types";
 import { shareUrl } from "@/lib/share/urls";
-
-/** The agents a roll picks from: the selection, or every agent if it is empty. */
-export function poolFor(selected: Set<string>): Agent[] {
-  return selected.size > 0
-    ? getAllAgents().filter((a) => selected.has(a.key))
-    : getAllAgents();
-}
 
 interface PickerOptions {
   showPortrait: boolean;
@@ -72,6 +66,9 @@ export function usePicker() {
   const [nonRepeating, setNonRepeating] = useState(false);
   const [mounted, setMounted] = useState(false);
   const optionsBeforeShare = useRef<PickerOptions | null>(null);
+  // The shared preset whose options are in effect, so the opening roll can
+  // wait for them: shown before, it would fetch a portrait the link turns off.
+  const [optionsFrom, setOptionsFrom] = useState<PickerPreset | null>(null);
   // Never empty: no selection means every agent.
   const pool = useMemo(() => poolFor(selectedAgents), [selectedAgents]);
   const nextRoll = useRollAhead(pool, chosenAgent?.key ?? null, nonRepeating, {
@@ -92,6 +89,8 @@ export function usePicker() {
   // the decoded preset; putting the options into effect is the picker's job.
   useEffect(() => {
     if (!sharedPreset) return;
+    // oxlint-disable-next-line react-hooks/set-state-in-effect -- the provider publishes a shared preset after mount
+    setOptionsFrom(sharedPreset);
     if (shareSnapshot?.preset === sharedPreset) {
       // Already applied on an earlier visit to this page; storage holds it.
       optionsBeforeShare.current = shareSnapshot.before;
@@ -107,7 +106,6 @@ export function usePicker() {
       preset: sharedPreset,
       before: optionsBeforeShare.current,
     };
-    // oxlint-disable-next-line react-hooks/set-state-in-effect -- the provider publishes a shared preset after mount
     setShowPortrait(sharedPreset.showPortrait);
     setNonRepeating(sharedPreset.nonRepeating);
     saveShowPortrait(sharedPreset.showPortrait);
@@ -120,8 +118,9 @@ export function usePicker() {
   // effect: the render that first has the saved filters then shows the agent
   // too, instead of committing a page with none and rendering it again. The
   // pool is never empty, so this happens once. Never during the static
-  // export: the provider only hydrates in the browser.
-  if (isHydrated && chosenAgent === null) {
+  // export: the provider only hydrates in the browser. A shared preset's
+  // options go into effect first.
+  if (isHydrated && chosenAgent === null && optionsFrom === sharedPreset) {
     setChosenAgent(pickFrom(pool, null, false));
   }
 

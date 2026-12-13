@@ -13,8 +13,10 @@ import PickerSkeleton from "@/components/skeletons/PickerSkeleton";
 const PickerContent = dynamic(() => import("@/components/PickerContent"), {
   loading: () => <PickerSkeleton />,
 });
+// Its own boundary, so a slow fetch holds back only the notice.
 const ClassicDesignNotice = dynamic(
   () => import("@/components/ClassicDesignNotice"),
+  { loading: () => null },
 );
 if (bootedClassic()) void import("@/components/PickerContent");
 

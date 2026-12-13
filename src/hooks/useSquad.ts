@@ -71,6 +71,9 @@ export function useSquad() {
   const setupBeforeShare = useRef<SquadSetup | null>(null);
   const pendingFilterEvents = useRef(new Map<number, PendingFilterEvent>());
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The configs last written straight to storage, which need no second,
+  // later write: another tab may have saved over them by then.
+  const persistedConfigs = useRef<SlotConfig[] | null>(null);
   const [configsWriter] = useState(() =>
     debouncedWrite(saveSquadSlotConfigs, SAVE_DELAY_MS),
   );
@@ -112,6 +115,7 @@ export function useSquad() {
   const applySetup = useCallback(
     (setup: SquadSetup) => {
       configsWriter.cancel();
+      persistedConfigs.current = setup.configs;
       setConfigs(setup.configs);
       setSquadSize(setup.size);
       saveSquadSlotConfigs(setup.configs);
@@ -157,7 +161,9 @@ export function useSquad() {
 
   // Persist configs when they change, once they have sat still
   useEffect(() => {
-    if (mounted) configsWriter.schedule(configs);
+    if (mounted && configs !== persistedConfigs.current) {
+      configsWriter.schedule(configs);
+    }
   }, [configs, mounted, configsWriter]);
 
   const randomizeAll = useCallback(() => {
