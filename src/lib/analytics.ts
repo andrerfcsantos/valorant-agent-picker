@@ -266,15 +266,32 @@ function sampleFor(event: keyof EventMap): SampleProps | null | undefined {
  * own URL in PostHog, fragmenting the pages you most want to compare, and
  * leak those names — so the blob never leaves the browser.
  */
-const SECRET_PARAMS = [SHARE_PARAM];
-const URL_SECRETS = new RegExp(
-  `([?&](?:${SECRET_PARAMS.join("|")})=)[^&#]+`,
-  "g",
-);
+const SECRET_PARAMS = new Set([SHARE_PARAM]);
+const QUERY_PARAM = /([?&])([^=&#]*)=([^&#]*)/g;
 
-/** A URL with share payloads replaced by a placeholder. */
+/** A query param's name as the page reads it, or null when it cannot be decoded. */
+function paramName(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, " "));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A URL with share payloads replaced by a placeholder. Names are compared
+ * decoded, as URLSearchParams reads them, so `%64=` is caught like `d=`; a
+ * name that cannot be decoded is redacted to be safe.
+ */
 export function redactUrl(value: string): string {
-  return value.replace(URL_SECRETS, "$1REDACTED");
+  return value.replace(
+    QUERY_PARAM,
+    (match, separator: string, name: string) => {
+      const decoded = paramName(name);
+      if (decoded !== null && !SECRET_PARAMS.has(decoded)) return match;
+      return `${separator}${name}=REDACTED`;
+    },
+  );
 }
 
 /** One entry of a `$exception` event's `$exception_list`. */
@@ -324,6 +341,17 @@ export function scrubSecrets(
     const value = record[key];
     if (typeof value === "string") record[key] = redactUrl(value);
     else scrubSecrets(value, depth + 1, seen);
+    // Keys too: heatmaps key `$heatmap_data` by page URL.
+    const safeKey = redactUrl(key);
+    if (safeKey === key) continue;
+    const scrubbed = record[key];
+    delete record[key];
+    // Two URLs that differ only in their payload now share a key.
+    const existing = record[safeKey];
+    record[safeKey] =
+      Array.isArray(existing) && Array.isArray(scrubbed)
+        ? [...existing, ...scrubbed]
+        : scrubbed;
   }
 }
 
@@ -450,7 +478,9 @@ function handOff(): void {
   }
   if (client || !starting) return;
   const calls = captureHandoff();
-  pending = [];
+  // Registrations stay: a page restored from the back/forward cache carries
+  // on from here, and its SDK must still learn the design switched to.
+  pending = pending.filter((call) => call.kind === "register");
   if (calls.length === 0) return;
   calls.forEach((call) => scrubSecrets(call.properties));
   try {

@@ -185,6 +185,27 @@ describe("a page left before the SDK started", () => {
     expect([...session.values()].join()).not.toContain("secret-names");
   });
 
+  test("keeps share payloads with an encoded param name out of storage", async () => {
+    const first = await openPage("/share/squad?%64=secret-names");
+    startHeld(first);
+    fire("pagehide");
+    expect([...session.values()].join()).not.toContain("secret-names");
+  });
+
+  test("keeps a design switch when restored from the back/forward cache", async () => {
+    const page = await openPage("/squad");
+    const { go, started } = startHeld(page);
+    page.registerDesign("classic", "chosen");
+    fire("pagehide");
+    fire("pageshow", { persisted: true });
+    go();
+    await started;
+    expect(sdk.register.mock.lastCall?.[0]).toMatchObject({
+      design: "classic",
+      design_origin: "chosen",
+    });
+  });
+
   test("takes its events back when restored from the back/forward cache", async () => {
     const page = await openPage("/squad");
     const { go, started } = startHeld(page);
