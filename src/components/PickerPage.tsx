@@ -6,6 +6,7 @@ import { usePicker } from "@/hooks/usePicker";
 import ClassicDesignNotice from "@/components/ClassicDesignNotice";
 import PickerContent from "@/components/PickerContent";
 import PickerRefresh from "@/components/refresh/PickerRefresh";
+import PickerSkeleton from "@/components/skeletons/PickerSkeleton";
 
 /**
  * The random agent page, in whichever design the visitor is on.
@@ -19,8 +20,10 @@ export default function PickerPage() {
   const { design, ready } = useDesign();
   const picker = usePicker();
   // The saved design and options are only known after mount. Rendering the
-  // defaults first would show one design and then swap it for the other.
-  if (!ready || !picker.mounted) return null;
+  // defaults first would show one design and then swap it for the other, so
+  // until then (and in the static HTML) it is the page's frame in both, CSS
+  // showing the visitor's.
+  if (!ready || !picker.mounted) return <PickerSkeleton />;
   if (design === "refresh") return <PickerRefresh picker={picker} />;
   return (
     <>

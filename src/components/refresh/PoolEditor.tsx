@@ -5,6 +5,7 @@ import type { Role } from "@/data/agents";
 import RoleSpriteIcon from "@/components/RoleSpriteIcon";
 import SpriteIcon from "@/components/SpriteIcon";
 import ui from "./ui.module.css";
+import skeleton from "@/components/skeletons/Skeleton.module.css";
 import styles from "./PoolEditor.module.css";
 
 /** What "Only …" says for each role. */
@@ -129,6 +130,45 @@ export default function PoolEditor({
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The roster's shape before the pool is known: every role with as many
+ * blank tiles as it has agents, so the page is laid out as it will be.
+ */
+export function PoolEditorSkeleton({ rail = false }: { rail?: boolean }) {
+  return (
+    <div className={rail ? styles.rail : ""}>
+      {ROLE_GROUPS.map(({ key, label, agents }) => (
+        <section key={key} className={styles.group}>
+          <div className={styles.groupHead}>
+            <span className={styles.roleCheck}>
+              <span className={`${ui.check} ${skeleton.bone}`} />
+              <RoleSpriteIcon
+                roleKey={key}
+                alt=""
+                className={`${ui.roleIcon} ${styles.groupIcon}`}
+              />
+              {label}
+            </span>
+            <span className={`${styles.count} ${skeleton.hidden}`}>
+              {agents.length} of {agents.length}
+            </span>
+            <span className={`${ui.link} ${styles.only} ${skeleton.hidden}`}>
+              {ONLY_LABEL[key]}
+            </span>
+          </div>
+          <ul className={styles.tiles}>
+            {agents.map((agent) => (
+              <li key={agent.key}>
+                <span className={`${styles.agent} ${skeleton.tile}`} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

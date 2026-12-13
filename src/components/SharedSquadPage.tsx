@@ -2,6 +2,7 @@
 
 import { useDesign } from "@/context/DesignContext";
 import { preloadSpriteSheets } from "@/lib/preload";
+import { SharedLoading } from "@/components/skeletons/SharedLoading";
 import { useSharedSquad } from "@/hooks/useSharedSquad";
 import SharedSquadContent from "@/components/SharedSquadContent";
 import SharedSquadRefresh from "@/components/refresh/SharedSquadRefresh";
@@ -16,7 +17,7 @@ export default function SharedSquadPage() {
   const { design, ready } = useDesign();
   const shared = useSharedSquad();
   // The saved design is only known after mount; see PickerPage.
-  if (!ready) return null;
+  if (!ready) return <SharedLoading />;
   if (design === "refresh") return <SharedSquadRefresh shared={shared} />;
   return <SharedSquadContent shared={shared} />;
 }

@@ -115,12 +115,15 @@ export function usePicker() {
   }, [sharedPreset]);
 
   // The opening roll, once the filters it should respect are known. Later
-  // filter changes leave the agent on screen alone.
-  useEffect(() => {
-    if (!isHydrated) return;
-    // oxlint-disable-next-line react-hooks/set-state-in-effect -- the opening roll is random, so it waits for the client
-    setChosenAgent((current) => current ?? pickFrom(pool, null, false));
-  }, [isHydrated, pool]);
+  // filter changes leave the agent on screen alone. Set while rendering, the
+  // way React adjusts state to a change it is handed, rather than from an
+  // effect: the render that first has the saved filters then shows the agent
+  // too, instead of committing a page with none and rendering it again. The
+  // pool is never empty, so this happens once. Never during the static
+  // export: the provider only hydrates in the browser.
+  if (isHydrated && chosenAgent === null) {
+    setChosenAgent(pickFrom(pool, null, false));
+  }
 
   const handleRandomAgent = useCallback(() => {
     const agent = nextRoll();
