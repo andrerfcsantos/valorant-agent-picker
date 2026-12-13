@@ -375,8 +375,16 @@ let pageId = "";
 let lastViewPath: unknown;
 /** True once the SDK has started: from then on it counts route changes. */
 let sdkStarted = false;
-/** While this page's events wait for the SDK's first view: sends them now. */
-let finishWaiting: (() => void) | null = null;
+/**
+ * While this page's events wait for the SDK's first view: sends them now,
+ * by beacon when the page is going away.
+ */
+let finishWaiting: ((leaving?: boolean) => void) | null = null;
+/**
+ * When the view the SDK will count happened. PostHog stamps its first view
+ * with the time it starts, which can be after events on the page.
+ */
+let viewLeftToSdkAt: Date | null = null;
 /**
  * The title a held view was seen under. PostHog stamps a pageview with the
  * document's title as it sends it, which by then may be another page's.
@@ -437,7 +445,7 @@ function handOff(): void {
   // Started and only waiting on its first view: the SDK can take the events
   // now, and sends what it holds as the page goes.
   if (finishWaiting) {
-    finishWaiting();
+    finishWaiting(true);
     return;
   }
   if (client || !starting) return;
@@ -516,9 +524,18 @@ function watchForHandoff(): void {
   });
 }
 
-function send(sdk: PostHog, call: PendingCall): void {
+/**
+ * Says a held call to the SDK. Sent by beacon when the page is going away:
+ * PostHog sends a capture with its own timestamp on its own, not in its
+ * batch, and a closing page may not finish an ordinary request.
+ */
+function send(sdk: PostHog, call: PendingCall, leaving = false): void {
   if (call.kind === "register") sdk.register(call.properties);
-  else sdk.capture(call.event, call.properties, { timestamp: call.timestamp });
+  else
+    sdk.capture(call.event, call.properties, {
+      timestamp: call.timestamp,
+      ...(leaving ? { transport: "sendBeacon" as const } : {}),
+    });
 }
 
 /**
@@ -592,6 +609,7 @@ export function initAnalytics(
         own !== -1 &&
         (pending[own] as PendingCapture).properties.$pathname ===
           pageContext().$pathname;
+      if (stayed) viewLeftToSdkAt = (pending[own] as PendingCapture).timestamp;
       const before = stayed ? pending.slice(0, own) : pending;
       pending = stayed ? pending.slice(own + 1) : [];
       before.forEach((call) => send(posthog, call));
@@ -600,13 +618,13 @@ export function initAnalytics(
         return;
       }
       return new Promise<void>((resolve) => {
-        finishWaiting = () => {
+        finishWaiting = (leaving = false) => {
           finishWaiting = null;
           onSdkPageview = null;
           client = posthog;
           const held = pending;
           pending = [];
-          held.forEach((call) => send(posthog, call));
+          held.forEach((call) => send(posthog, call, leaving));
           resolve();
         };
         // After the capture that reported it has finished, so these follow it.
@@ -645,12 +663,18 @@ function whenVisible(task: () => void): void {
 /** Told when PostHog sends a pageview of its own (not a held one). */
 let onSdkPageview: (() => void) | null = null;
 
-/** Puts back the title a held view was seen under; spots the SDK's own. */
-function settleView(properties: Properties | undefined, event: string): void {
+/**
+ * Puts back the title a held view was seen under. Dates the SDK's own first
+ * view to when the visitor arrived, and lets the events held after it go.
+ */
+function settleView(event: CaptureResult): void {
+  const { properties } = event;
   if (properties && QUEUED_TITLE in properties) {
     properties.title = properties[QUEUED_TITLE];
     delete properties[QUEUED_TITLE];
-  } else if (event === "$pageview") {
+  } else if (event.event === "$pageview") {
+    if (viewLeftToSdkAt) event.timestamp = viewLeftToSdkAt;
+    viewLeftToSdkAt = null;
     onSdkPageview?.();
   }
 }
@@ -700,7 +724,7 @@ function startPostHog(
     before_send: (event) => {
       if (!event) return null;
       if (isStacklessThirdPartyException(event)) return null;
-      settleView(event.properties, event.event);
+      settleView(event);
       scrubSecrets(event.properties);
       scrubSecrets(event.properties?.$set);
       scrubSecrets(event.properties?.$set_once);

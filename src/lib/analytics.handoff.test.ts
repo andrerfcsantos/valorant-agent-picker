@@ -16,12 +16,16 @@ const sdk = vi.hoisted(() => {
     holdView: false,
     /** What reached PostHog, in order, the SDK's own views included. */
     log: [] as string[],
+    /** The SDK's own first view, as it was sent. */
+    ownView: null as { timestamp: Date } | null,
   };
   const sendOwnView = (config: Config | null = state.config) => {
     // A view due from an SDK started by an earlier test is not this one's.
     if (!config || config !== state.config) return;
     state.log.push("SDK $pageview");
-    config.before_send?.({ event: "$pageview", properties: {} });
+    const view = { event: "$pageview", properties: {}, timestamp: new Date() };
+    config.before_send?.(view);
+    state.ownView = view;
   };
   return {
     state,
@@ -38,7 +42,7 @@ const sdk = vi.hoisted(() => {
       (
         event: string,
         properties: Record<string, unknown>,
-        _options?: { timestamp?: Date },
+        _options?: { timestamp?: Date; transport?: string },
       ) => {
         state.log.push(`${event} ${String(properties.$pathname)}`);
         state.config?.before_send?.({ event, properties });
@@ -113,6 +117,7 @@ beforeEach(() => {
   sdk.state.config = null;
   sdk.state.holdView = false;
   sdk.state.log = [];
+  sdk.state.ownView = null;
   sdk.init.mockClear();
   sdk.register.mockClear();
   sdk.capture.mockClear();
@@ -357,7 +362,28 @@ describe("the SDK's own first view", () => {
     expect(sdk.state.log).toEqual(["register refresh"]);
     fire("pagehide");
     expect(captured()).toEqual([{ event: "squad_size_changed", path: "/" }]);
+    // By beacon: a closing page may not finish an ordinary request.
+    expect(sdk.capture.mock.calls[0][2]).toMatchObject({
+      transport: "sendBeacon",
+    });
     expect(session.size).toBe(0);
+  });
+
+  test("is dated to when the visitor arrived, before what they did", async () => {
+    const page = await openPage("/");
+    const arrived = Date.now();
+    const { go, started } = startHeld(page);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    page.track("squad_size_changed", { squad_size: 2 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    go();
+    await started;
+    const viewAt = sdk.state.ownView?.timestamp.getTime() ?? NaN;
+    const eventAt = sdk.capture.mock.calls[0][2]?.timestamp?.getTime() ?? NaN;
+    expect(viewAt).toBeGreaterThanOrEqual(arrived);
+    expect(viewAt).toBeLessThan(eventAt);
+    // Sent by the SDK's own transport, not by beacon.
+    expect(sdk.capture.mock.calls[0][2]).not.toHaveProperty("transport");
   });
 
   test("is counted under the design the visitor landed in", async () => {
