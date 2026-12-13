@@ -13,6 +13,7 @@ import SharedPresetNotice from "./SharedPresetNotice";
 import AgentPortrait from "./AgentPortrait";
 import RoleSpriteIcon from "./RoleSpriteIcon";
 import styles from "./PickerContent.module.css";
+import "./classic.css";
 
 /** The classic design of the random agent page. Its behaviour is `usePicker`. */
 export default function PickerContent({ picker }: { picker: Picker }) {

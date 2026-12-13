@@ -11,6 +11,7 @@ import { presetShareUrl } from "@/lib/presets/share";
 import { SavedPreset, shortcutForIndex } from "@/lib/presets/types";
 import { PresetsIntro } from "./ClassicIntros";
 import PresetNameField from "./PresetNameField";
+import "./classic.css";
 
 interface Breakdown {
   names: string[];

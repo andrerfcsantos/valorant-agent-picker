@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { getAllAgents } from "@/data/agents";
 import type { Role } from "@/data/agents";
 import { track } from "@/lib/analytics";
@@ -51,19 +51,32 @@ export default function AgentPool({
         ? `All ${TOTAL} agents are selected.`
         : `${count} of ${TOTAL} agents are selected.`;
 
-  const setRole = (role: Role, inPool: boolean) => {
-    if (inPool) selectByRole(role);
-    else unselectByRole(role);
-    track("agent_filters_changed", {
-      action: inPool ? "select_role" : "unselect_role",
-      role,
-    });
-  };
+  // Stable across rolls, so the memoized roster below redraws only for a
+  // change to the selection or to the agent it marks.
+  const isIn = useCallback(
+    (key: string) => selectedAgents.has(key),
+    [selectedAgents],
+  );
 
-  const onlyRole = (role: Role) => {
-    selectOnlyRole(role);
-    track("agent_filters_changed", { action: "select_only_role", role });
-  };
+  const setRole = useCallback(
+    (role: Role, inPool: boolean) => {
+      if (inPool) selectByRole(role);
+      else unselectByRole(role);
+      track("agent_filters_changed", {
+        action: inPool ? "select_role" : "unselect_role",
+        role,
+      });
+    },
+    [selectByRole, unselectByRole],
+  );
+
+  const onlyRole = useCallback(
+    (role: Role) => {
+      selectOnlyRole(role);
+      track("agent_filters_changed", { action: "select_only_role", role });
+    },
+    [selectOnlyRole],
+  );
 
   return (
     <section className={styles.pool} aria-labelledby="agent-pool-heading">
@@ -122,7 +135,7 @@ export default function AgentPool({
 
       <PoolEditor
         rail
-        isIn={(key) => selectedAgents.has(key)}
+        isIn={isIn}
         onToggleAgent={toggleAgent}
         onSetRole={setRole}
         onOnlyRole={onlyRole}

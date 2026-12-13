@@ -8,11 +8,15 @@ import { ICON_SPRITE, ROLE_SPRITE } from "@/data/spriteMap";
  * came out twice on every page, including those that never use the file.
  */
 
-/** Every page sets text in these, and CSS alone finds them late. */
+/**
+ * Every page sets text in these, and CSS alone finds them late. Only the
+ * Latin halves: the rest of each font is fetched when a page needs it (see
+ * the `@font-face` rules in globals.css).
+ */
 const FONTS = [
-  "/fonts/Tungsten-Bold.woff2",
+  "/fonts/Tungsten-Bold-latin.woff2",
   "/fonts/valorant-regular-webfont.woff2",
-  "/fonts/DINNextW1G-Regular.woff2",
+  "/fonts/DINNextW1G-Regular-latin.woff2",
 ];
 
 export function preloadFonts(): void {

@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { Agent } from "@/data/agents";
 import { beforeDesignChange, track } from "@/lib/analytics";
 import { debouncedWrite } from "@/lib/debouncedWrite";
@@ -179,25 +185,31 @@ export function useSquad() {
     });
   }, [configs, squadSize]);
 
-  const randomizeSingle = useCallback(
-    (index: number) => {
-      const taken = new Set<string>();
-      agents.forEach((agent, i) => {
-        if (agent && i !== index) taken.add(agent.key);
-      });
-      const cfg = configs[index] ?? emptySlotConfig();
-      const next = [...agents];
-      next[index] = pickForSlot(cfg.disabledAgents, taken);
-      setAgents(next);
-      setRollCount((count) => count + 1);
-      track("squad_slot_rerolled", {
-        source: "generator",
-        squad_size: squadSize,
-        slot_index: index,
-      });
-    },
-    [agents, configs, squadSize],
-  );
+  // The latest roll and setup, for the per-player handlers below. Reading them
+  // from here keeps those handlers the same function from render to render,
+  // so one player's row does not redraw because another's changed.
+  const latest = useRef({ agents, configs, squadSize });
+  useLayoutEffect(() => {
+    latest.current = { agents, configs, squadSize };
+  });
+
+  const randomizeSingle = useCallback((index: number) => {
+    const { agents, configs, squadSize } = latest.current;
+    const taken = new Set<string>();
+    agents.forEach((agent, i) => {
+      if (agent && i !== index) taken.add(agent.key);
+    });
+    const cfg = configs[index] ?? emptySlotConfig();
+    const next = [...agents];
+    next[index] = pickForSlot(cfg.disabledAgents, taken);
+    setAgents(next);
+    setRollCount((count) => count + 1);
+    track("squad_slot_rerolled", {
+      source: "generator",
+      squad_size: squadSize,
+      slot_index: index,
+    });
+  }, []);
 
   const handleCopy = useCallback(() => {
     const parts = agents

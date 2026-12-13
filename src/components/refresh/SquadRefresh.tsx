@@ -179,6 +179,11 @@ export default function SquadRefresh({ squad }: { squad: Squad }) {
                 other && i !== index ? [other.key] : [],
               ),
             );
+            const othersHaveAll = AGENT_KEYS.every(
+              (agentKey) =>
+                config.disabledAgents.has(agentKey) ||
+                takenByOthers.has(agentKey),
+            );
             return (
               <SquadSlotRefresh
                 key={index}
@@ -186,7 +191,7 @@ export default function SquadRefresh({ squad }: { squad: Squad }) {
                 agent={agents[index] || null}
                 name={config.name}
                 disabledAgents={config.disabledAgents}
-                takenByOthers={takenByOthers}
+                othersHaveAll={othersHaveAll}
                 onNameChange={handleNameChange}
                 onDisabledChange={handleDisabledChange}
                 onResetFilters={resetSlotFilters}
