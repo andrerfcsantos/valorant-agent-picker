@@ -3,21 +3,28 @@
  *
  * Components call {@link track} with an event from {@link EventMap}, so the
  * whole schema lives here and a typo or a stray property is a compile error.
- * Before init (or when the env vars are absent) every call is a silent no-op.
+ * When analytics is off (the env vars are absent) every call is a silent
+ * no-op.
  *
- * The slim build halves the SDK's share of first-load JS, but it ships an empty
+ * The SDK is not part of the page's own JavaScript: {@link initAnalytics}
+ * fetches it once the page has loaded and the browser is idle, so its parse
+ * and start-up do not compete with the first paint and hydration. Events and
+ * design registrations made before then wait in a queue, keep their order and
+ * their time, and go out as soon as it has started.
+ *
+ * The slim build halves the SDK's share of the JS, but it ships an empty
  * extension registry — anything not listed in `__extensionClasses` below is
  * simply never constructed, silently. Each bundle here is a loader stub; the
  * heavy payload (rrweb and friends) still arrives lazily from `api_host`.
  */
-import posthog, { type CaptureResult } from "posthog-js/dist/module.slim";
-import {
-  AnalyticsExtensions,
-  ErrorTrackingExtensions,
-  SessionReplayExtensions,
-} from "posthog-js/dist/extension-bundles";
+import type {
+  CaptureResult,
+  PostHog,
+  Properties,
+} from "posthog-js/dist/module.slim";
 import type { Role } from "@/data/agents";
 import { type Design, type DesignChoice, readDesignChoice } from "@/lib/design";
+import { whenIdle } from "@/lib/idle";
 import { DEFAULT_PRESET_ID_PREFIX } from "@/lib/presets/defaults";
 import { SHARE_PARAM } from "@/lib/share/urls";
 
@@ -190,8 +197,6 @@ type EventMap = {
   shared_result_revealed: { share_type: "agent_result" | "squad_result" };
 };
 
-let initialized = false;
-
 /**
  * Events fired so often that sending each one would dominate the event quota,
  * mapped to "send one in this many". Rolling is the site's core loop: users
@@ -322,7 +327,97 @@ export function scrubSecrets(
   }
 }
 
-export function initAnalytics(projectToken: string, host: string): void {
+/** Something said to PostHog before it had started, kept to be said later. */
+type PendingCall =
+  | { kind: "register"; properties: Properties }
+  | { kind: "capture"; event: string; properties: Properties; timestamp: Date };
+
+/** The started SDK, or null while it is loading or when analytics is off. */
+let client: PostHog | null = null;
+/** True from {@link initAnalytics} until the SDK has started or failed to. */
+let starting = false;
+let pending: PendingCall[] = [];
+/**
+ * A visit that somehow piles up this much before the SDK starts is not
+ * worth holding more of in memory.
+ */
+const MAX_PENDING = 200;
+
+function send(sdk: PostHog, call: PendingCall): void {
+  if (call.kind === "register") sdk.register(call.properties);
+  else sdk.capture(call.event, call.properties, { timestamp: call.timestamp });
+}
+
+/**
+ * Sends straight away once the SDK has started, holds the call while it is
+ * loading, and drops it when analytics is off.
+ */
+function enqueue(call: PendingCall): void {
+  if (client) {
+    if (call.kind === "register") client.register(call.properties);
+    else client.capture(call.event, call.properties);
+    return;
+  }
+  if (starting && pending.length < MAX_PENDING) pending.push(call);
+}
+
+/**
+ * Waits for the page to finish loading, then for a moment the browser has
+ * to spare (four seconds at most).
+ */
+function afterLoadWhenIdle(start: () => void): void {
+  const idle = () => whenIdle(start, { timeout: 4000, fallbackDelay: 1000 });
+  if (document.readyState === "complete") idle();
+  else window.addEventListener("load", idle, { once: true });
+}
+
+/**
+ * Starts analytics. Events tracked from now on are kept, but the SDK itself
+ * is only fetched and started when `defer` says so: by default after the
+ * page has loaded, in idle time. Resolves once it has started (or failed to,
+ * in which case analytics stays off for the visit).
+ */
+export function initAnalytics(
+  projectToken: string,
+  host: string,
+  { defer = afterLoadWhenIdle }: { defer?: (start: () => void) => void } = {},
+): Promise<void> {
+  if (starting || client) return Promise.resolve();
+  starting = true;
+  return new Promise<void>((resolve) => defer(resolve))
+    .then(() => import("@/lib/posthogSdk"))
+    .then((sdk) => {
+      const { posthog } = sdk;
+      startPostHog(sdk, projectToken, host);
+      // Registered before the SDK sends its first pageview, so every event of
+      // the visit says which design it happened under. Registrations made
+      // while it loaded follow, in order, with the events between them.
+      const { design, origin } = designForChoice(readDesignChoice());
+      posthog.register({ design, design_origin: origin });
+      client = posthog;
+      const held = pending;
+      pending = [];
+      held.forEach((call) => send(posthog, call));
+    })
+    .catch(() => {
+      // Blocked or offline: the visit goes uncounted, as without the SDK.
+      pending = [];
+    })
+    .finally(() => {
+      starting = false;
+    });
+}
+
+function startPostHog(
+  {
+    posthog,
+    AnalyticsExtensions,
+    ErrorTrackingExtensions,
+    SessionReplayExtensions,
+  }: typeof import("@/lib/posthogSdk"),
+  projectToken: string,
+  host: string,
+): void {
   posthog.init(projectToken, {
     // Every interaction worth counting already has a typed event, so
     // autocapture would only double them: each "Randomize Agent" click would
@@ -366,11 +461,6 @@ export function initAnalytics(projectToken: string, host: string): void {
       return event;
     },
   });
-  initialized = true;
-  // Registered before the SDK sends its first pageview, so every event of the
-  // visit says which design it happened under.
-  const { design, origin } = designForChoice(readDesignChoice());
-  registerDesign(design, origin);
 }
 
 /** The design a page is shown in, and where that came from, for analytics. */
@@ -393,8 +483,10 @@ export function registerDesign(design: Design, origin: DesignOrigin): void {
   // Events held back for later belong to the design they happened under, so
   // they go out before it changes.
   designChangeListeners.forEach((flush) => flush());
-  if (!initialized) return;
-  posthog.register({ design, design_origin: origin });
+  enqueue({
+    kind: "register",
+    properties: { design, design_origin: origin },
+  });
 }
 
 const designChangeListeners = new Set<() => void>();
@@ -415,8 +507,13 @@ export function track<E extends keyof EventMap>(
   event: E,
   properties: EventMap[E],
 ): void {
-  if (!initialized) return;
+  if (!client && !starting) return;
   const sample = sampleFor(event);
   if (sample === null) return;
-  posthog.capture(event, sample ? { ...properties, ...sample } : properties);
+  enqueue({
+    kind: "capture",
+    event,
+    properties: sample ? { ...properties, ...sample } : properties,
+    timestamp: new Date(),
+  });
 }

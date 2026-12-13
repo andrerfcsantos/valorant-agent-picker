@@ -47,7 +47,22 @@ export default function RootLayout({
           id="design-boot"
           dangerouslySetInnerHTML={{ __html: DESIGN_BOOT_SCRIPT }}
         />
-
+      </head>
+      <body>
+        <SiteChrome
+          navbar={<Navbar />}
+          footer={<Footer />}
+          extras={
+            <>
+              <KeyboardShortcutHint />
+              <PageViewTracker />
+            </>
+          }
+        >
+          {children}
+        </SiteChrome>
+        {/* Loaded after hydration either way; in <body>, where Next.js wants
+            afterInteractive scripts. */}
         <Script
           async
           src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
@@ -82,20 +97,6 @@ export default function RootLayout({
             });
           `}
         </Script>
-      </head>
-      <body>
-        <SiteChrome
-          navbar={<Navbar />}
-          footer={<Footer />}
-          extras={
-            <>
-              <KeyboardShortcutHint />
-              <PageViewTracker />
-            </>
-          }
-        >
-          {children}
-        </SiteChrome>
       </body>
     </html>
   );

@@ -17,8 +17,10 @@ const { beforeDesignChange, initAnalytics, registerDesign, track } =
   await import("./analytics");
 
 describe("switching design with an event held back", () => {
-  test("the event is sent before the new design is registered", () => {
-    initAnalytics("test-token", "https://example.test");
+  test("the event is sent before the new design is registered", async () => {
+    await initAnalytics("test-token", "https://example.test", {
+      defer: (start) => start(),
+    });
     sdk.register.mockClear();
     sdk.capture.mockClear();
 
