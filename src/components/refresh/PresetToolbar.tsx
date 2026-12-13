@@ -487,7 +487,6 @@ function ChangesTray({ presetName, changes, agentName }: ChangesTrayProps) {
           <SpriteIcon
             key={key}
             agentKey={key}
-            type="icon"
             alt=""
             className={styles.trayFace}
           />
@@ -508,7 +507,6 @@ function ChangesTray({ presetName, changes, agentName }: ChangesTrayProps) {
               >
                 <SpriteIcon
                   agentKey={key}
-                  type="icon"
                   alt=""
                   className={styles.changeIcon}
                 />

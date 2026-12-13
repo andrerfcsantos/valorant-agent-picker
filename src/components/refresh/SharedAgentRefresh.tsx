@@ -1,14 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { preload } from "react-dom";
 import Link from "next/link";
 import { ROLES } from "@/data/agents";
 import { SHARED_AGENT_ERRORS, type SharedAgent } from "@/hooks/useSharedAgent";
 import RoleSpriteIcon from "@/components/RoleSpriteIcon";
 import ShareButton from "@/components/ShareButton";
 import SpriteIcon from "@/components/SpriteIcon";
-import { PORTRAIT_SPRITE } from "@/data/spriteMap";
+import AgentPortrait from "@/components/AgentPortrait";
+import { warmPortrait } from "@/lib/portraits";
 import FeedbackBanner from "./FeedbackBanner";
 import SealedCard from "./SealedCard";
 import { useResultIntoView } from "./scroll";
@@ -64,11 +64,13 @@ export default function SharedAgentRefresh({
   // A line-up of just the rolled agent is the answer, so it waits for the
   // reveal too, and so does the link that would open it in the picker.
   const lineupHidden = sealed && pool.length === 1 && pool[0].key === agent.key;
-  // Fetches the portrait sheet while the card is down, so the reveal does not
-  // turn over onto an empty frame. The whole sheet says nothing of who it is.
-  if (sealed && picker.showPortrait) {
-    preload(PORTRAIT_SPRITE.src, { as: "image" });
-  }
+  // Fetches the portrait as soon as the visitor reaches for Reveal, so the
+  // card does not turn over onto an empty frame. Not before: the request
+  // would name the agent while the card is still down.
+  const warmReveal =
+    sealed && picker.showPortrait
+      ? () => warmPortrait(agent.key, { now: true })
+      : undefined;
   const roleLabel = agent
     ? (ROLES.find((role) => role.key === agent.role)?.label ?? "")
     : "";
@@ -110,12 +112,12 @@ export default function SharedAgentRefresh({
                   // tell by its colours and shape, so nothing of it is drawn.
                   <SealedCard className={styles.portrait} />
                 ) : (
-                  <SpriteIcon
+                  <AgentPortrait
                     key={rolls}
                     agentKey={agent.key}
-                    type="portrait"
                     className={`${styles.portrait} ${unveiling ? styles.unveil : ""} ${rolls > 0 ? ui.land : ""}`}
                     alt={`${agent.name} portrait`}
+                    priority
                   />
                 )}
               </div>
@@ -172,7 +174,11 @@ export default function SharedAgentRefresh({
             <button
               type="button"
               className={ui.roll}
+              onPointerEnter={warmReveal}
+              onTouchStart={warmReveal}
+              onFocus={warmReveal}
               onClick={() => {
+                warmReveal?.();
                 setUnveilArmed(true);
                 shared.reveal();
               }}
@@ -260,7 +266,6 @@ export default function SharedAgentRefresh({
                     >
                       <SpriteIcon
                         agentKey={candidate.key}
-                        type="icon"
                         alt=""
                         className={styles.suspectIcon}
                       />

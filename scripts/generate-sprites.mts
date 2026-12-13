@@ -1,6 +1,7 @@
 /**
  * Packs the agent icons and the role icons into sprite sheets, and writes
- * `src/data/spriteMap.ts`, which says where each one is.
+ * `src/data/spriteMap.ts`, which says where each one is. Portraits are not
+ * packed: the site shows one at a time, from its own file.
  *
  * Each sheet's file name carries a hash of its contents, so a changed sheet is
  * a new URL and `public/_headers` can let browsers keep `/sprites/*` forever.
@@ -18,7 +19,6 @@ import sharp, { type Sharp } from "sharp";
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const PUBLIC_DIR = path.join(ROOT_DIR, "public");
 const ICONS_DIR = path.join(PUBLIC_DIR, "imgs/agents/icons");
-const PORTRAITS_DIR = path.join(PUBLIC_DIR, "imgs/agents/portraits");
 const ROLES_DIR = path.join(PUBLIC_DIR, "imgs/roles");
 /** Served with an immutable cache policy: only hashed names belong here. */
 const SPRITES_DIR = path.join(PUBLIC_DIR, "sprites");
@@ -104,11 +104,7 @@ async function generateRoleSprite(): Promise<string> {
   return writeHashed(image, "role-icons-sprite");
 }
 
-function generateSpriteMap(sources: {
-  icons: string;
-  portraits: string;
-  roles: string;
-}) {
+function generateSpriteMap(sources: { icons: string; roles: string }) {
   const totalRows = Math.ceil(agentKeys.length / COLUMNS);
 
   const positions = agentKeys
@@ -125,12 +121,6 @@ function generateSpriteMap(sources: {
 
 export const ICON_SPRITE = {
   src: "${sources.icons}",
-  columns: ${COLUMNS},
-  rows: ${totalRows},
-} as const;
-
-export const PORTRAIT_SPRITE = {
-  src: "${sources.portraits}",
   columns: ${COLUMNS},
   rows: ${totalRows},
 } as const;
@@ -154,13 +144,7 @@ ${positions},
 }
 
 const icons = await generateSprite(ICONS_DIR, "agent-icons-sprite", 80, 80);
-const portraits = await generateSprite(
-  PORTRAITS_DIR,
-  "agent-portraits-sprite",
-  350,
-  350,
-);
 const roles = await generateRoleSprite();
-generateSpriteMap({ icons, portraits, roles });
+generateSpriteMap({ icons, roles });
 
 console.log(`Done! ${agentKeys.length} agents processed.`);

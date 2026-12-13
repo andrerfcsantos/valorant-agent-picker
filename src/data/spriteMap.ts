@@ -6,12 +6,6 @@ export const ICON_SPRITE = {
   rows: 3,
 } as const;
 
-export const PORTRAIT_SPRITE = {
-  src: "/sprites/agent-portraits-sprite.c6a658b3e6.webp",
-  columns: 10,
-  rows: 3,
-} as const;
-
 export const ROLE_SPRITE = {
   src: "/sprites/role-icons-sprite.d0a95ea0f8.webp",
   columns: 4,

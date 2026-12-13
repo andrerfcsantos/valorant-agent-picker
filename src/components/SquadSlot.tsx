@@ -40,7 +40,6 @@ export default function SquadSlot({
             <SpriteIcon
               className={styles.agentIcon}
               agentKey={agent.key}
-              type="icon"
               alt={`${agent.name} icon`}
             />
             <span className={styles.agentName}>{agent.name}</span>
@@ -103,7 +102,6 @@ export default function SquadSlot({
                       <SpriteIcon
                         className={styles.agentItemIcon}
                         agentKey={a.key}
-                        type="icon"
                         alt={a.name}
                       />
                       <span className={styles.agentItemName}>{a.name}</span>

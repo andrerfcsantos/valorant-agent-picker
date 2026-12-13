@@ -113,12 +113,7 @@ export default function SquadSlotRefresh({
     <li className={styles.slot}>
       <div ref={row} className={styles.row}>
         {agent ? (
-          <SpriteIcon
-            agentKey={agent.key}
-            type="icon"
-            alt=""
-            className={styles.face}
-          />
+          <SpriteIcon agentKey={agent.key} alt="" className={styles.face} />
         ) : (
           <span className={`${styles.face} ${styles.faceEmpty}`} />
         )}

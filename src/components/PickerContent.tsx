@@ -9,7 +9,7 @@ import AgentCard from "./AgentCard";
 import PresetBar from "./PresetBar";
 import ShareButton from "./ShareButton";
 import SharedPresetNotice from "./SharedPresetNotice";
-import SpriteIcon from "./SpriteIcon";
+import AgentPortrait from "./AgentPortrait";
 import RoleSpriteIcon from "./RoleSpriteIcon";
 import styles from "./PickerContent.module.css";
 
@@ -133,12 +133,12 @@ export default function PickerContent({ picker }: { picker: Picker }) {
             {showPortrait && (
               <div className={styles.portraitContainer}>
                 {chosenAgent && (
-                  <SpriteIcon
+                  <AgentPortrait
                     key={`portrait-${chosenAgent.key}-${agentCount}`}
                     className={styles.chosenAgentImage}
                     agentKey={chosenAgent.key}
-                    type="portrait"
                     alt={`${chosenAgent.name} portrait`}
+                    priority
                   />
                 )}
               </div>

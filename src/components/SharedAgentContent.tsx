@@ -5,6 +5,7 @@ import Link from "next/link";
 import { SHARED_AGENT_ERRORS, type SharedAgent } from "@/hooks/useSharedAgent";
 import RoleSpriteIcon from "./RoleSpriteIcon";
 import ShareButton from "./ShareButton";
+import AgentPortrait from "./AgentPortrait";
 import SpriteIcon from "./SpriteIcon";
 import styles from "./SharedContent.module.css";
 
@@ -49,12 +50,12 @@ export default function SharedAgentContent({
       {agent ? (
         <div className={styles.resultCard}>
           {view.picker.showPortrait && (
-            <SpriteIcon
+            <AgentPortrait
               key={`portrait-${agent.key}-${rolls}`}
               agentKey={agent.key}
-              type="portrait"
               className={styles.portrait}
               alt={`${agent.name} portrait`}
+              priority
             />
           )}
 
@@ -121,7 +122,6 @@ export default function SharedAgentContent({
               <SpriteIcon
                 key={poolAgent.key}
                 agentKey={poolAgent.key}
-                type="icon"
                 className={styles.poolIcon}
                 alt={poolAgent.name}
               />

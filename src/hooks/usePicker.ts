@@ -6,6 +6,7 @@ import type { Agent, Role } from "@/data/agents";
 import { useAgents } from "@/context/AgentContext";
 import { usePresets } from "@/context/PresetContext";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useRollAhead } from "@/hooks/useRollAhead";
 import { agentPoolProps, track } from "@/lib/analytics";
 import {
   loadNonRepeating,
@@ -14,6 +15,7 @@ import {
   saveShowPortrait,
 } from "@/lib/localStorage";
 import { SHORTCUT_COUNT, shortcutForIndex } from "@/lib/presets/types";
+import { pickFrom } from "@/lib/roll";
 import { PickerPreset } from "@/lib/share/types";
 import { shareUrl } from "@/lib/share/urls";
 
@@ -22,19 +24,6 @@ export function poolFor(selected: Set<string>): Agent[] {
   return selected.size > 0
     ? getAllAgents().filter((a) => selected.has(a.key))
     : getAllAgents();
-}
-
-function pickRandom(
-  selected: Set<string>,
-  previousKey?: string | null,
-  nonRepeating?: boolean,
-): Agent {
-  const pool = poolFor(selected);
-  if (nonRepeating && previousKey && pool.length > 1) {
-    const filtered = pool.filter((a) => a.key !== previousKey);
-    return filtered[Math.floor(Math.random() * filtered.length)];
-  }
-  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 interface PickerOptions {
@@ -83,6 +72,12 @@ export function usePicker() {
   const [nonRepeating, setNonRepeating] = useState(false);
   const [mounted, setMounted] = useState(false);
   const optionsBeforeShare = useRef<PickerOptions | null>(null);
+  // Never empty: no selection means every agent.
+  const pool = useMemo(() => poolFor(selectedAgents), [selectedAgents]);
+  const nextRoll = useRollAhead(pool, chosenAgent?.key ?? null, nonRepeating, {
+    warm: showPortrait,
+    round: agentCount,
+  });
 
   // Options are the picker's own state; the filters live in the provider. This
   // runs before the provider hydrates, so a shared preset still wins below.
@@ -124,11 +119,12 @@ export function usePicker() {
   useEffect(() => {
     if (!isHydrated) return;
     // oxlint-disable-next-line react-hooks/set-state-in-effect -- the opening roll is random, so it waits for the client
-    setChosenAgent((current) => current ?? pickRandom(selectedAgents));
-  }, [isHydrated, selectedAgents]);
+    setChosenAgent((current) => current ?? pickFrom(pool, null, false));
+  }, [isHydrated, pool]);
 
   const handleRandomAgent = useCallback(() => {
-    const agent = pickRandom(selectedAgents, chosenAgent?.key, nonRepeating);
+    const agent = nextRoll();
+    if (!agent) return;
     setChosenAgent(agent);
     setAgentCount((c) => c + 1);
     track("agent_randomized", {
@@ -136,9 +132,9 @@ export function usePicker() {
       agent_key: agent.key,
       agent_role: agent.role,
       non_repeating: nonRepeating,
-      ...agentPoolProps(poolFor(selectedAgents)),
+      ...agentPoolProps(pool),
     });
-  }, [selectedAgents, chosenAgent, nonRepeating]);
+  }, [nextRoll, pool, nonRepeating]);
 
   // Setting an option and the visitor choosing it are different things: the
   // undo path below also restores options, and that must not look like clicks.

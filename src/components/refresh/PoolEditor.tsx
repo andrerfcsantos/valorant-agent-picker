@@ -117,7 +117,6 @@ export default function PoolEditor({
                     >
                       <SpriteIcon
                         agentKey={agent.key}
-                        type="icon"
                         alt=""
                         className={styles.agentIcon}
                       />

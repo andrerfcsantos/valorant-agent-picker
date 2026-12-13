@@ -26,7 +26,9 @@
 }
 
 .portrait {
+  display: block;
   width: min(260px, 70vw);
+  height: auto;
   aspect-ratio: 1 / 1;
   margin: 0 auto;
   animation: fadeIn 0.15s ease-out;
