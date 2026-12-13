@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useCallback, useId, useState, useRef } from "react";
+import {
+  memo,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useState,
+  useRef,
+} from "react";
 import { ROLES, getAllAgents } from "@/data/agents";
 import type { Agent, Role } from "@/data/agents";
 import RoleSpriteIcon from "@/components/RoleSpriteIcon";
@@ -87,19 +94,27 @@ function SquadSlotRefresh({
     [disabledAgents],
   );
 
+  // The pool as last drawn, for the handlers below: reading it from here
+  // keeps them the same function across edits, so a click redraws the tile
+  // it changed and not the whole roster.
+  const latestDisabled = useRef(disabledAgents);
+  useLayoutEffect(() => {
+    latestDisabled.current = disabledAgents;
+  });
+
   const toggleAgent = useCallback(
     (agentKey: string) => {
-      const next = new Set(disabledAgents);
+      const next = new Set(latestDisabled.current);
       if (next.has(agentKey)) next.delete(agentKey);
       else next.add(agentKey);
       onDisabledChange(index, next);
     },
-    [disabledAgents, onDisabledChange, index],
+    [onDisabledChange, index],
   );
 
   const setRole = useCallback(
     (role: Role, inPool: boolean) => {
-      const next = new Set(disabledAgents);
+      const next = new Set(latestDisabled.current);
       for (const candidate of ALL_AGENTS) {
         if (candidate.role !== role) continue;
         if (inPool) next.delete(candidate.key);
@@ -107,7 +122,7 @@ function SquadSlotRefresh({
       }
       onDisabledChange(index, next);
     },
-    [disabledAgents, onDisabledChange, index],
+    [onDisabledChange, index],
   );
 
   const onlyRole = useCallback(

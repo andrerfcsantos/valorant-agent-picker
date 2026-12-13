@@ -94,7 +94,10 @@ describe("public/_headers cache rules", () => {
     ["/apple-icon.png", "max-age=86400"],
     ["/manifest.webmanifest", "max-age=86400"],
     ["/opengraph-image", "max-age=86400"],
+    ["/share/agent/opengraph-image", "max-age=86400"],
     ["/share/squad/opengraph-image", "max-age=86400"],
+    ["/robots.txt", "max-age=3600"],
+    ["/sitemap.xml", "max-age=3600"],
   ])("%s gets exactly one policy (%s)", (path, expected) => {
     const policies = cacheControlFor(path);
     expect(policies).toHaveLength(1);

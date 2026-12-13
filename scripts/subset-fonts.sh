@@ -19,7 +19,9 @@
 # this script prints for them.
 #
 # Needs fonttools with brotli. By default it runs a pinned fonttools through
-# uvx; point FONTTOOLS at another `fonttools` command to use something else.
+# uvx; point FONTTOOLS at another `fonttools` command, and PYTHON at a Python
+# that can import it, to use something else (for example
+# `FONTTOOLS="python3 -m fontTools" PYTHON=python3`).
 # Timestamps are kept from the source, so the same inputs and fonttools version
 # give byte-identical files.
 set -euo pipefail
@@ -28,6 +30,8 @@ set -euo pipefail
 set -f
 
 FONTTOOLS="${FONTTOOLS:-uvx --from fonttools[woff]==4.62.1 fonttools}"
+# The Python that works out the -ext ranges, which needs fonttools too.
+PYTHON="${PYTHON:-uvx --from fonttools==4.62.1 python}"
 
 # Everything in Basic Latin and Latin-1, plus: ı Œ œ ʼ ˆ ˚ ˜ – — ‘ ’ ‚ “ ” „
 # • … ‹ › € ™ −
@@ -53,9 +57,10 @@ src_dir="$root/src/assets/fonts"
 out_dir="$root/public/fonts"
 
 # Prints, as a unicode-range, the characters a font maps other than the ones
-# in LATIN, controls and private use.
+# in LATIN and controls. Private-use characters stay: DIN maps its fi and fl
+# ligatures there too, and text pasted from old sources can carry them.
 ext_range() {
-  python3 -I - "$1" "$LATIN" <<'PY'
+  $PYTHON -I - "$1" "$LATIN" <<'PY'
 import sys
 from fontTools.ttLib import TTFont
 
@@ -70,7 +75,7 @@ latin = parse(sys.argv[2])
 cps = sorted(
     cp
     for cp in TTFont(sys.argv[1]).getBestCmap()
-    if cp >= 0x20 and cp not in latin and not 0xE000 <= cp <= 0xF8FF
+    if cp >= 0x20 and cp not in latin
 )
 ranges, start = [], None
 for i, cp in enumerate(cps):
