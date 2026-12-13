@@ -1,6 +1,22 @@
 # https://developers.cloudflare.com/workers/static-assets/headers
+# Every path matches at most one of the Cache-Control rules below: Cloudflare
+# applies all matching rules and would join two values into one header.
 /_next/static/*
   Cache-Control: public,max-age=31536000,immutable
+
+# Sprite sheets carry a hash of their contents in the file name (see
+# scripts/generate-sprites.mts), so a changed sheet is a new URL.
+/sprites/*
+  Cache-Control: public,max-age=31536000,immutable
+
+# Fonts and images keep their names when they change, so they are fresh for a
+# week, then served from cache for up to a month while being checked again in
+# the background.
+/fonts/*
+  Cache-Control: public,max-age=604800,stale-while-revalidate=2592000
+
+/imgs/*
+  Cache-Control: public,max-age=604800,stale-while-revalidate=2592000
 
 # Next's metadata image routes emit extensionless files, so static-asset
 # serving can't infer their MIME type. Set it explicitly or social scrapers

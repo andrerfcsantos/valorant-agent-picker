@@ -5,6 +5,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import KeyboardShortcutHint from "@/components/KeyboardShortcutHint";
 import PageViewTracker from "@/components/PageViewTracker";
+import { ICON_SPRITE, ROLE_SPRITE } from "@/data/spriteMap";
 import { GA_MEASUREMENT_ID } from "@/lib/googleAnalytics";
 import { DESIGN_BOOT_SCRIPT } from "@/lib/design";
 import { SHARE_PARAM } from "@/lib/share/urls";
@@ -80,7 +81,7 @@ export default function RootLayout({
         {/* Preload role icons sprite */}
         <link
           rel="preload"
-          href="/imgs/roles/role-icons-sprite.webp"
+          href={ROLE_SPRITE.src}
           as="image"
           type="image/webp"
         />
@@ -88,7 +89,7 @@ export default function RootLayout({
         {/* Preload agent icon sprite */}
         <link
           rel="preload"
-          href="/imgs/agents/agent-icons-sprite.webp"
+          href={ICON_SPRITE.src}
           as="image"
           type="image/webp"
         />
