@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useDesign } from "@/context/DesignContext";
+import { BmcLogo, BrandIconDefs, DiscordIcon } from "./BrandIcons";
 import styles from "./Navbar.module.css";
 
 const PRIMARY_LINKS = [
@@ -117,6 +118,7 @@ export default function Navbar() {
         className={`site-nav ${styles.nav} flex items-center justify-between gap-3 bg-[#111111] px-4 py-2 min-h-[5vh] font-[family-name:DINNextW1G]`}
         aria-label="Main"
       >
+        <BrandIconDefs />
         <div className="flex min-w-0 items-center gap-4">
           <Link
             href="/"
@@ -192,22 +194,12 @@ export default function Navbar() {
             Github
           </a>
           <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
-            <Image
-              className="h-[2em] w-auto"
-              src="/imgs/discord.webp"
-              width={512}
-              height={512}
-              alt="Discord"
-            />
+            <DiscordIcon className="h-[2em] w-[2em]" title="Discord" />
           </a>
           <a href={COFFEE_URL} target="_blank" rel="noopener noreferrer">
-            <Image
-              className="h-[2em] w-auto"
-              src="/imgs/navbar/bmc.svg"
-              width={32}
-              height={32}
-              alt="Buy Me A Coffee"
-              unoptimized
+            <BmcLogo
+              className="h-[2em] w-auto aspect-[4169/913]"
+              title="Buy Me A Coffee"
             />
           </a>
         </div>
@@ -285,13 +277,7 @@ export default function Navbar() {
                 className={styles.tile}
                 onClick={closeMenu}
               >
-                <Image
-                  className="h-[1.5em] w-auto"
-                  src="/imgs/discord.webp"
-                  width={512}
-                  height={512}
-                  alt=""
-                />
+                <DiscordIcon className="h-[1.5em] w-[1.5em]" />
                 Discord
               </a>
             </li>
@@ -303,13 +289,9 @@ export default function Navbar() {
                 className={styles.tile}
                 onClick={closeMenu}
               >
-                <Image
-                  className="h-[1.5em] w-auto"
-                  src="/imgs/navbar/bmc.svg"
-                  width={32}
-                  height={32}
-                  alt="Buy Me A Coffee"
-                  unoptimized
+                <BmcLogo
+                  className="h-[1.5em] w-auto aspect-[4169/913]"
+                  title="Buy Me A Coffee"
                 />
               </a>
             </li>

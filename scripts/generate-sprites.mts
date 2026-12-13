@@ -18,8 +18,9 @@ import sharp, { type Sharp } from "sharp";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const PUBLIC_DIR = path.join(ROOT_DIR, "public");
-const ICONS_DIR = path.join(PUBLIC_DIR, "imgs/agents/icons");
-const ROLES_DIR = path.join(PUBLIC_DIR, "imgs/roles");
+/** The source icons. Kept out of public/: only the sheets are served. */
+const ICONS_DIR = path.join(ROOT_DIR, "images/agents/icons");
+const ROLES_DIR = path.join(ROOT_DIR, "images/roles");
 /** Served with an immutable cache policy: only hashed names belong here. */
 const SPRITES_DIR = path.join(PUBLIC_DIR, "sprites");
 const SPRITE_MAP_PATH = path.join(ROOT_DIR, "src/data/spriteMap.ts");

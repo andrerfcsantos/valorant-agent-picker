@@ -56,6 +56,8 @@
 
 .bmcLogo {
   width: 20em;
+  height: auto;
+  aspect-ratio: 4169 / 913;
 }
 
 @media (max-width: 1000px) {
