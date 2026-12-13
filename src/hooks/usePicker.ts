@@ -61,6 +61,11 @@ export function usePicker() {
   const { presets, applyPreset } = usePresets();
 
   const [chosenAgent, setChosenAgent] = useState<Agent | null>(null);
+  // The opening roll's random number, drawn once when the page mounts. The
+  // roll itself is made while rendering, and React may throw a render away
+  // and do it again; drawing there would then pick a second agent, and the
+  // portrait of the first would already be downloading.
+  const [openingDraw] = useState(Math.random);
   const [agentCount, setAgentCount] = useState(0);
   const [showPortrait, setShowPortrait] = useState(true);
   const [nonRepeating, setNonRepeating] = useState(false);
@@ -121,7 +126,7 @@ export function usePicker() {
   // export: the provider only hydrates in the browser. A shared preset's
   // options go into effect first.
   if (isHydrated && chosenAgent === null && optionsFrom === sharedPreset) {
-    setChosenAgent(pickFrom(pool, null, false));
+    setChosenAgent(pickFrom(pool, null, false, () => openingDraw));
   }
 
   const handleRandomAgent = useCallback(() => {
