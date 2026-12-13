@@ -1,7 +1,8 @@
 "use client";
 
+import { memo } from "react";
 import { ROLES, getAgentsByRole } from "@/data/agents";
-import type { Role } from "@/data/agents";
+import type { Agent, Role } from "@/data/agents";
 import RoleSpriteIcon from "@/components/RoleSpriteIcon";
 import SpriteIcon from "@/components/SpriteIcon";
 import ui from "./ui.module.css";
@@ -51,7 +52,7 @@ interface PoolEditorProps {
  * Used for the picker's pool and for each squad slot's, so the two cannot
  * drift apart.
  */
-export default function PoolEditor({
+function PoolEditor({
   isIn,
   onToggleAgent,
   onSetRole,
@@ -106,26 +107,15 @@ export default function PoolEditor({
               </button>
             </div>
             <ul className={styles.tiles}>
-              {agents.map((agent) => {
-                const inPool = isIn(agent.key);
-                return (
-                  <li key={agent.key}>
-                    <button
-                      type="button"
-                      className={`${styles.agent} ${agent.key === currentAgentKey ? styles.current : ""}`}
-                      aria-pressed={inPool}
-                      onClick={() => onToggleAgent(agent.key)}
-                    >
-                      <SpriteIcon
-                        agentKey={agent.key}
-                        alt=""
-                        className={styles.agentIcon}
-                      />
-                      <span className={styles.agentName}>{agent.name}</span>
-                    </button>
-                  </li>
-                );
-              })}
+              {agents.map((agent) => (
+                <AgentTile
+                  key={agent.key}
+                  agent={agent}
+                  inPool={isIn(agent.key)}
+                  current={agent.key === currentAgentKey}
+                  onToggle={onToggleAgent}
+                />
+              ))}
             </ul>
           </section>
         );
@@ -133,6 +123,38 @@ export default function PoolEditor({
     </div>
   );
 }
+
+interface AgentTileProps {
+  agent: Agent;
+  inPool: boolean;
+  current: boolean;
+  onToggle: (agentKey: string) => void;
+}
+
+/**
+ * One agent in the grid. Memoized so a click or a roll redraws the tile or two
+ * it changed, not the whole roster.
+ */
+const AgentTile = memo(function AgentTile({
+  agent,
+  inPool,
+  current,
+  onToggle,
+}: AgentTileProps) {
+  return (
+    <li>
+      <button
+        type="button"
+        className={`${styles.agent} ${current ? styles.current : ""}`}
+        aria-pressed={inPool}
+        onClick={() => onToggle(agent.key)}
+      >
+        <SpriteIcon agentKey={agent.key} alt="" className={styles.agentIcon} />
+        <span className={styles.agentName}>{agent.name}</span>
+      </button>
+    </li>
+  );
+});
 
 /**
  * The roster's shape before the pool is known: every role with as many
@@ -172,3 +194,6 @@ export function PoolEditorSkeleton({ rail = false }: { rail?: boolean }) {
     </div>
   );
 }
+
+/** Memoized: give it stable callbacks, or it redraws with its parent. */
+export default memo(PoolEditor);

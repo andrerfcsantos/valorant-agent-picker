@@ -2,6 +2,7 @@
 
 import {
   type RefObject,
+  memo,
   useEffect,
   useEffectEvent,
   useId,
@@ -47,7 +48,7 @@ const warmPresetSheet = () => void import("./PresetSheet");
  * manager under them. On a phone the row has no room for "Save as new", so
  * that is offered at the foot of the list as well.
  */
-export default function PresetToolbar() {
+function PresetToolbar() {
   const { selectedAgents } = useAgents();
   const {
     presets,
@@ -694,3 +695,9 @@ function CloseIcon() {
     </svg>
   );
 }
+
+/**
+ * Memoized: it takes no props and reads its state from context, so a roll in
+ * the picker around it does not redraw it.
+ */
+export default memo(PresetToolbar);

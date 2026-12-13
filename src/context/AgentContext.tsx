@@ -12,6 +12,7 @@ import {
 import { AGENTS, getAgentsByRole, getAllAgents } from "@/data/agents";
 import type { Role } from "@/data/agents";
 import { track } from "@/lib/analytics";
+import { debouncedWrite } from "@/lib/debouncedWrite";
 import { loadSelectedAgents, saveSelectedAgents } from "@/lib/localStorage";
 import { tryDecodeShare } from "@/lib/share/codec";
 import { PickerPreset } from "@/lib/share/types";
@@ -42,6 +43,20 @@ interface AgentContextValue {
 
 const AgentContext = createContext<AgentContextValue | null>(null);
 
+/**
+ * How long the selection must sit still before it is saved: a few quick
+ * clicks on agents are one write, not one each.
+ */
+const SAVE_DELAY_MS = 300;
+
+function saveSelection(selection: Set<string>) {
+  try {
+    saveSelectedAgents(selection);
+  } catch {
+    // Storage can be full or blocked; the selection still works this visit.
+  }
+}
+
 export function AgentProvider({ children }: { children: React.ReactNode }) {
   const [selectedAgents, setSelectedAgents] = useState<Set<string>>(
     () => new Set(),
@@ -50,6 +65,30 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
   const [sharedPreset, setSharedPreset] = useState<PickerPreset | null>(null);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const replacedSelection = useRef<Set<string> | null>(null);
+  /**
+   * Set when the selection was just read from storage (or there was nothing
+   * there), so it is not written back: that write would land after the delay
+   * and could undo an edit another tab saved in the meantime.
+   */
+  const restoredFromStorage = useRef(false);
+  const [selectionWriter] = useState(() =>
+    debouncedWrite(saveSelection, SAVE_DELAY_MS),
+  );
+
+  // A save still waiting when the page is hidden, left or unmounted is written
+  // then, so the last click is never lost.
+  useEffect(() => {
+    const flushWhenHidden = () => {
+      if (document.visibilityState === "hidden") selectionWriter.flush();
+    };
+    window.addEventListener("pagehide", selectionWriter.flush);
+    document.addEventListener("visibilitychange", flushWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", selectionWriter.flush);
+      document.removeEventListener("visibilitychange", flushWhenHidden);
+      selectionWriter.flush();
+    };
+  }, [selectionWriter]);
 
   // Restore from localStorage on mount, unless the URL carries a shared preset.
   // This is the only place the URL is read, so no other component can race it.
@@ -77,19 +116,25 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
           invalid_reason: shared.reason,
         });
       }
+      // Hydrating always re-runs the persist effect below, which clears this.
+      restoredFromStorage.current = true;
       setSelectedAgents(saved);
     }
 
     setIsHydrated(true);
   }, []);
 
-  // Persist on every change, once there is something worth persisting. Writing
-  // before hydration would overwrite the saved selection with the empty one the
-  // first render starts from.
+  // Persist each change once it has sat still, and once there is something
+  // worth persisting. Writing before hydration would overwrite the saved
+  // selection with the empty one the first render starts from.
   useEffect(() => {
     if (!isHydrated) return;
-    saveSelectedAgents(selectedAgents);
-  }, [selectedAgents, isHydrated]);
+    if (restoredFromStorage.current) {
+      restoredFromStorage.current = false;
+      return;
+    }
+    selectionWriter.schedule(selectedAgents);
+  }, [selectedAgents, isHydrated, selectionWriter]);
 
   const undoSharedPreset = useCallback(() => {
     if (replacedSelection.current) {

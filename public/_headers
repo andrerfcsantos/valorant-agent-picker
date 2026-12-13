@@ -18,14 +18,66 @@
 /imgs/*
   Cache-Control: public,max-age=604800,stale-while-revalidate=2592000
 
+# Fixed names that change only with the branding. The pages link the icons
+# with a hash of their contents in the query string, so a new icon is a new
+# URL there; the bare names (browsers ask for /favicon.ico on their own, and
+# the manifest lists it) are fresh for a day, then served from cache for up to
+# a week while being checked again in the background.
+/favicon.ico
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/icon.png
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/apple-icon.png
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/manifest.webmanifest
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/robots.txt
+  Cache-Control: public,max-age=3600,stale-while-revalidate=86400
+
+/sitemap.xml
+  Cache-Control: public,max-age=3600,stale-while-revalidate=86400
+
 # Next's metadata image routes emit extensionless files, so static-asset
 # serving can't infer their MIME type. Set it explicitly or social scrapers
-# reject the image.
+# reject the image. Scrapers keep their own copy anyway; a day is plenty.
 /opengraph-image
   Content-Type: image/png
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
 
 /share/agent/opengraph-image
   Content-Type: image/png
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
 
 /share/squad/opengraph-image
   Content-Type: image/png
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+# The pages name this build's script and style chunks, and a deploy removes the
+# previous build's, so a page kept from before a deploy would load without its
+# code. They are therefore never used from cache without asking: each visit
+# revalidates, which is a 304 with no body while the page is unchanged. Said
+# outright rather than left to the platform default, so it holds if that
+# default changes. Workers serves each page at its extensionless path (and
+# redirects the .html spelling there); a path with no page gets the 404 page
+# under the platform default, as a 404 should.
+/
+  Cache-Control: public,max-age=0,must-revalidate
+
+/squad
+  Cache-Control: public,max-age=0,must-revalidate
+
+/presets
+  Cache-Control: public,max-age=0,must-revalidate
+
+/about
+  Cache-Control: public,max-age=0,must-revalidate
+
+/share/agent
+  Cache-Control: public,max-age=0,must-revalidate
+
+/share/squad
+  Cache-Control: public,max-age=0,must-revalidate

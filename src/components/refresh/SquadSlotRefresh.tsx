@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useRef } from "react";
+import { memo, useCallback, useId, useState, useRef } from "react";
 import { ROLES, getAllAgents } from "@/data/agents";
 import type { Agent, Role } from "@/data/agents";
 import RoleSpriteIcon from "@/components/RoleSpriteIcon";
@@ -19,8 +19,12 @@ interface SquadSlotRefreshProps {
   name: string;
   /** Agents this player will not be given. */
   disabledAgents: Set<string>;
-  /** Agents the other players in the squad have now. */
-  takenByOthers: Set<string>;
+  /**
+   * Whether every agent selected for this player is held by another player
+   * now. A boolean rather than the others' agents, so a reroll elsewhere in
+   * the squad leaves this row alone unless it changes the answer.
+   */
+  othersHaveAll: boolean;
   onNameChange: (index: number, name: string) => void;
   onDisabledChange: (index: number, disabled: Set<string>) => void;
   onResetFilters: (index: number) => void;
@@ -31,12 +35,12 @@ interface SquadSlotRefreshProps {
  * One player's row: who they are, what they rolled, and the pool they roll
  * from. The pool opens in place and is the same roster the picker uses.
  */
-export default function SquadSlotRefresh({
+function SquadSlotRefresh({
   index,
   agent,
   name,
   disabledAgents,
-  takenByOthers,
+  othersHaveAll: othersHaveAllSelected,
   onNameChange,
   onDisabledChange,
   onResetFilters,
@@ -70,44 +74,55 @@ export default function SquadSlotRefresh({
   // can also be outside the selection because the selection changed since.
   const outside =
     agent !== null && inCount > 0 && disabledAgents.has(agent.key);
-  const othersHaveAll =
-    outside &&
-    ALL_AGENTS.every(
-      (candidate) =>
-        disabledAgents.has(candidate.key) || takenByOthers.has(candidate.key),
-    );
+  const othersHaveAll = outside && othersHaveAllSelected;
   const poolLabel = `Selected: ${inCount === total ? `all ${total}` : `${inCount} of ${total}`}`;
   const roleLabel = agent
     ? (ROLES.find((role) => role.key === agent.role)?.label ?? "")
     : "";
 
-  const toggleAgent = (agentKey: string) => {
-    const next = new Set(disabledAgents);
-    if (next.has(agentKey)) next.delete(agentKey);
-    else next.add(agentKey);
-    onDisabledChange(index, next);
-  };
+  // Stable while this player's pool is, so the memoized roster below only
+  // redraws for a change to it.
+  const isIn = useCallback(
+    (agentKey: string) => !disabledAgents.has(agentKey),
+    [disabledAgents],
+  );
 
-  const setRole = (role: Role, inPool: boolean) => {
-    const next = new Set(disabledAgents);
-    for (const candidate of ALL_AGENTS) {
-      if (candidate.role !== role) continue;
-      if (inPool) next.delete(candidate.key);
-      else next.add(candidate.key);
-    }
-    onDisabledChange(index, next);
-  };
+  const toggleAgent = useCallback(
+    (agentKey: string) => {
+      const next = new Set(disabledAgents);
+      if (next.has(agentKey)) next.delete(agentKey);
+      else next.add(agentKey);
+      onDisabledChange(index, next);
+    },
+    [disabledAgents, onDisabledChange, index],
+  );
 
-  const onlyRole = (role: Role) => {
-    onDisabledChange(
-      index,
-      new Set(
-        ALL_AGENTS.filter((candidate) => candidate.role !== role).map(
-          (candidate) => candidate.key,
+  const setRole = useCallback(
+    (role: Role, inPool: boolean) => {
+      const next = new Set(disabledAgents);
+      for (const candidate of ALL_AGENTS) {
+        if (candidate.role !== role) continue;
+        if (inPool) next.delete(candidate.key);
+        else next.add(candidate.key);
+      }
+      onDisabledChange(index, next);
+    },
+    [disabledAgents, onDisabledChange, index],
+  );
+
+  const onlyRole = useCallback(
+    (role: Role) => {
+      onDisabledChange(
+        index,
+        new Set(
+          ALL_AGENTS.filter((candidate) => candidate.role !== role).map(
+            (candidate) => candidate.key,
+          ),
         ),
-      ),
-    );
-  };
+      );
+    },
+    [onDisabledChange, index],
+  );
 
   return (
     <li className={styles.slot}>
@@ -221,7 +236,7 @@ export default function SquadSlotRefresh({
           <PoolEditor
             compact
             label={slotLabel}
-            isIn={(agentKey) => !disabledAgents.has(agentKey)}
+            isIn={isIn}
             onToggleAgent={toggleAgent}
             onSetRole={setRole}
             onOnlyRole={onlyRole}
@@ -232,3 +247,6 @@ export default function SquadSlotRefresh({
     </li>
   );
 }
+
+/** Memoized: a change to one player redraws that player's row alone. */
+export default memo(SquadSlotRefresh);
