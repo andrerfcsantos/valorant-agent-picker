@@ -17,6 +17,9 @@
 # If you change LATIN below, change the `unicode-range` of the `-latin` faces
 # in src/app/globals.css to match, and set the `-ext` faces' ranges to what
 # this script prints for them.
+# It ends by checking that the two halves together keep every character the
+# source maps, and that globals.css declares the ranges they were cut to, and
+# fails if not.
 #
 # Needs fonttools with brotli. By default it runs a pinned fonttools through
 # uvx; point FONTTOOLS at another `fonttools` command, and PYTHON at a Python
@@ -105,3 +108,54 @@ for entry in "${FONTS[@]}"; do
   done
   echo "  $name-ext unicode-range: $ext"
 done
+
+# Checks that the two halves of each font together still map every character
+# the source does (but controls), and that globals.css declares the ranges
+# the halves were cut to, so a regeneration cannot drop glyphs unnoticed.
+$PYTHON -I - "$src_dir" "$out_dir" "$root/src/app/globals.css" "$LATIN" \
+  "${FONTS[@]}" <<'PY'
+import re
+import sys
+from fontTools.ttLib import TTFont
+
+src_dir, out_dir, css_path, latin, *fonts = sys.argv[1:]
+css = open(css_path, encoding="utf-8").read()
+
+
+def codepoints(spec):
+    out = set()
+    for part in spec.split(","):
+        part = part.strip().upper()
+        if not part:
+            continue
+        lo, _, hi = part[2:].partition("-")
+        out.update(range(int(lo, 16), int(hi or lo, 16) + 1))
+    return out
+
+
+failed = False
+for entry in fonts:
+    source, name = entry.split()
+    want = {cp for cp in TTFont(f"{src_dir}/{source}").getBestCmap() if cp >= 0x20}
+    halves = {}
+    for part in ("latin", "ext"):
+        halves[part] = set(TTFont(f"{out_dir}/{name}-{part}.woff2").getBestCmap())
+        face = re.search(
+            rf'url\("/fonts/{re.escape(name)}-{part}\.woff2"\)[^}}]*'
+            r"unicode-range:([^;]*);",
+            css,
+        )
+        expected = codepoints(latin) if part == "latin" else want - codepoints(latin)
+        if not face:
+            print(f"{name}-{part}: no @font-face with a unicode-range in globals.css")
+            failed = True
+        elif codepoints(face.group(1)) != expected:
+            print(f"{name}-{part}: unicode-range in globals.css is out of date")
+            failed = True
+    missing = want - halves["latin"] - halves["ext"]
+    if missing:
+        print(f"{name}: lost " + ", ".join(f"U+{cp:04X}" for cp in sorted(missing)))
+        failed = True
+sys.exit(1 if failed else 0)
+PY
+echo "Coverage and globals.css ranges check out."
